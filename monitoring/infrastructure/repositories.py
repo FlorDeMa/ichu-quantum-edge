@@ -6,9 +6,15 @@ from datetime import UTC, datetime
 
 import peewee
 
-from monitoring.domain.entities import MonitoringAlert, MonitoringRuleSet, SubmittingDevice, TelemetryReading
+from monitoring.domain.entities import (
+    MonitoringAlert,
+    MonitoringRuleSet,
+    SubmittingDevice,
+    TelemetryReading,
+    WaterReading,
+)
 from monitoring.domain.errors import TelemetryEventConflict
-from monitoring.domain.repositories import ReadingSaveResult
+from monitoring.domain.repositories import ReadingSaveResult, WaterReadingSaveResult
 from monitoring.domain.value_objects import (
     ActivityIndex,
     AlertSeverity,
@@ -20,6 +26,7 @@ from monitoring.domain.value_objects import (
     Geofence,
     GeoPosition,
     HeartRate,
+    HeaterState,
     InvalidMeasurementReasons,
     MethaneIndex,
     MonitoredMetric,
@@ -27,6 +34,7 @@ from monitoring.domain.value_objects import (
     SyncStatus,
     TelemetryEventId,
     Threshold,
+    WaterTemperature,
     canonical_device_identifier,
 )
 from monitoring.infrastructure.models import (
@@ -36,6 +44,7 @@ from monitoring.infrastructure.models import (
     MonitoringRuleSetModel,
     TelemetryReadingModel,
     ThresholdModel,
+    WaterReadingModel,
 )
 
 _RULE_SET_KEY = "current"
@@ -180,6 +189,90 @@ class TelemetryReadingRepository:
             invalid_reasons,
             None if row.heart_rate is None else HeartRate(row.heart_rate),
             None if row.methane_index is None else MethaneIndex(row.methane_index),
+            SyncStatus(row.sync_status),
+            row.rejection_reason,
+            row.sync_attempts,
+        )
+
+
+class WaterReadingRepository:
+    """Persist and reconstruct water trough readings with idempotent submission."""
+
+    def save_idempotently(self, reading: WaterReading) -> WaterReadingSaveResult:
+        """Persist a water reading or return the matching prior submission; the unique index guards retries."""
+        database = WaterReadingModel._meta.database
+        try:
+            with database.atomic("IMMEDIATE"):
+                existing = self._find_event(reading.device_id, reading.event_id.value)
+                if existing is not None:
+                    return WaterReadingSaveResult(self._matching_event(existing, reading), False)
+                WaterReadingModel.create(**self._values(reading))
+                return WaterReadingSaveResult(reading, True)
+        except peewee.IntegrityError:
+            existing = self._find_event(reading.device_id, reading.event_id.value)
+            if existing is None:
+                raise
+            return WaterReadingSaveResult(self._matching_event(existing, reading), False)
+
+    def find_pending(self, limit: int) -> list[WaterReading]:
+        """Return up to ``limit`` unsynchronized water readings, oldest first."""
+        rows = (
+            WaterReadingModel.select()
+            .where(WaterReadingModel.sync_status == SyncStatus.PENDING.value)
+            .order_by(WaterReadingModel.recorded_at.asc())
+            .limit(limit)
+        )
+        return [self._to_entity(row) for row in rows]
+
+    def update_sync_status(self, reading: WaterReading) -> WaterReading:
+        """Persist the synchronization state of a water reading."""
+        WaterReadingModel.update(
+            sync_status=reading.sync_status.value,
+            rejection_reason=reading.rejection_reason,
+            sync_attempts=reading.sync_attempts,
+        ).where(WaterReadingModel.reading_id == str(reading.reading_id)).execute()
+        return reading
+
+    @staticmethod
+    def _find_event(device_id: str, event_id: str):
+        return WaterReadingModel.get_or_none(
+            (WaterReadingModel.device_id == device_id)
+            & (WaterReadingModel.event_id == event_id)
+        )
+
+    def _matching_event(self, existing: WaterReadingModel, submitted: WaterReading) -> WaterReading:
+        persisted = self._to_entity(existing)
+        if not persisted.same_telemetry_as(submitted):
+            raise TelemetryEventConflict
+        return persisted
+
+    @staticmethod
+    def _values(reading: WaterReading) -> dict:
+        return {
+            "reading_id": str(reading.reading_id),
+            "device_id": reading.device_id,
+            "event_id": reading.event_id.value,
+            "recorded_at": _naive_utc(reading.recorded_at.value),
+            "timestamp_supplied": reading.timestamp_supplied,
+            "water_temperature": None if reading.water_temperature is None else reading.water_temperature.celsius,
+            "invalid_reason": reading.invalid_reason,
+            "heater_state": reading.heater_state.value,
+            "sync_status": reading.sync_status.value,
+            "rejection_reason": reading.rejection_reason,
+            "sync_attempts": reading.sync_attempts,
+        }
+
+    @staticmethod
+    def _to_entity(row: WaterReadingModel) -> WaterReading:
+        return WaterReading.reconstitute(
+            uuid.UUID(row.reading_id),
+            SubmittingDevice(row.device_id),
+            TelemetryEventId(row.event_id),
+            RecordedAt(_as_utc(row.recorded_at)),
+            row.timestamp_supplied,
+            None if row.water_temperature is None else WaterTemperature(row.water_temperature),
+            row.invalid_reason,
+            HeaterState(row.heater_state),
             SyncStatus(row.sync_status),
             row.rejection_reason,
             row.sync_attempts,

@@ -29,6 +29,7 @@ def init_db() -> None:
         MonitoringRuleSetModel,
         TelemetryReadingModel,
         ThresholdModel,
+        WaterReadingModel,
     )
 
     db.create_tables(
@@ -40,6 +41,7 @@ def init_db() -> None:
             ThresholdModel,
             GeofenceModel,
             DeviceAssignmentModel,
+            WaterReadingModel,
         ],
         safe=True,
     )

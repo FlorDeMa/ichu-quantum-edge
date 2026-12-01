@@ -21,17 +21,27 @@ from monitoring.application.services import (
     SynchronizationResult,
     SyncResult,
 )
-from monitoring.domain.entities import MonitoringAlert, MonitoringRuleSet, SubmittingDevice, TelemetryReading
+from monitoring.domain.entities import (
+    MonitoringAlert,
+    MonitoringRuleSet,
+    SubmittingDevice,
+    TelemetryReading,
+    WaterReading,
+)
+from monitoring.domain.errors import TelemetryEventConflict
 from monitoring.domain.value_objects import (
     AlertSeverity,
     AlertType,
     DeviceAssignment,
     GeoPosition,
     HeartRate,
+    HeaterState,
     MethaneIndex,
     MonitoredMetric,
+    RecordedAt,
     SyncStatus,
     Threshold,
+    WaterTemperature,
 )
 from monitoring.infrastructure.cloud_client import IchuCloudClient
 from monitoring.infrastructure.repositories import (
@@ -39,6 +49,7 @@ from monitoring.infrastructure.repositories import (
     MonitoringAlertRepository,
     MonitoringRuleSetRepository,
     TelemetryReadingRepository,
+    WaterReadingRepository,
 )
 from monitoring.integration.cloud_anti_corruption_layer import (
     DisabledCloudAntiCorruptionLayer,
@@ -837,6 +848,80 @@ class TelemetryReadingRepositoryTestCase(unittest.TestCase):
         ).fetchone()
 
         self.assertEqual(raw, (None, None))
+
+
+class WaterReadingRepositoryTestCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.directory = tempfile.TemporaryDirectory(prefix="ichu-edge-water-", ignore_cleanup_errors=True)
+        environment = {
+            "APP_ENV": "development",
+            "DATABASE_PATH": os.path.join(cls.directory.name, "water.db"),
+            "SEED_DEVELOPMENT_DATA": "false",
+            "CLOUD_API_BASE_URL": "",
+        }
+        with patch.dict(os.environ, environment, clear=True):
+            from app import create_app
+
+            create_app()
+
+    def test_temperature_and_heater_state_survive_a_round_trip(self):
+        repository = WaterReadingRepository()
+        reading = WaterReading.record(SubmittingDevice(DEVICE_ID), "water-stored-1", NOW, 21.5, None, "On")
+        repository.save_idempotently(reading)
+
+        stored = next(item for item in repository.find_pending(1000) if item.reading_id == reading.reading_id)
+
+        self.assertEqual(stored.water_temperature, WaterTemperature(21.5))
+        self.assertEqual(stored.heater_state, HeaterState.ON)
+        self.assertIsNone(stored.invalid_reason)
+        self.assertEqual(stored.recorded_at, RecordedAt(NOW))
+
+    def test_failed_probe_is_stored_with_its_reason_and_no_temperature(self):
+        reading = WaterReading.record(
+            SubmittingDevice(DEVICE_ID), "water-stored-2", NOW, None, "  Probe unplugged  ", "Off"
+        )
+        WaterReadingRepository().save_idempotently(reading)
+
+        raw = db.execute_sql(
+            "SELECT water_temperature, invalid_reason FROM water_readings WHERE event_id = ?",
+            ("water-stored-2",),
+        ).fetchone()
+
+        self.assertEqual(raw, (None, "Probe unplugged"))
+
+    def test_identical_retry_returns_the_stored_reading_and_other_content_conflicts(self):
+        repository = WaterReadingRepository()
+        device = SubmittingDevice(DEVICE_ID)
+        first = repository.save_idempotently(WaterReading.record(device, "water-retry-1", NOW, 21.5, None, "On"))
+        retry = repository.save_idempotently(WaterReading.record(device, "water-retry-1", NOW, 21.5, None, "On"))
+
+        self.assertTrue(first.created)
+        self.assertFalse(retry.created)
+        self.assertEqual(retry.reading.reading_id, first.reading.reading_id)
+        with self.assertRaises(TelemetryEventConflict):
+            repository.save_idempotently(WaterReading.record(device, "water-retry-1", NOW, 21.6, None, "On"))
+
+    def test_same_event_id_from_another_controller_is_a_separate_reading(self):
+        repository = WaterReadingRepository()
+        first = repository.save_idempotently(
+            WaterReading.record(SubmittingDevice(DEVICE_ID), "water-shared-1", NOW, 21.5, None, "On")
+        )
+        other = repository.save_idempotently(
+            WaterReading.record(SubmittingDevice(OTHER_DEVICE_ID), "water-shared-1", NOW, 21.5, None, "On")
+        )
+
+        self.assertTrue(other.created)
+        self.assertNotEqual(other.reading.reading_id, first.reading.reading_id)
+
+    def test_synchronized_reading_leaves_the_pending_batch(self):
+        repository = WaterReadingRepository()
+        reading = WaterReading.record(SubmittingDevice(DEVICE_ID), "water-sync-1", NOW, 21.5, None, "Off")
+        repository.save_idempotently(reading)
+
+        repository.update_sync_status(reading.mark_synced())
+
+        self.assertNotIn(reading.reading_id, [item.reading_id for item in repository.find_pending(1000)])
 
 
 class DeviceAssignmentRepositoryTestCase(unittest.TestCase):
