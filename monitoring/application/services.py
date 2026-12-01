@@ -13,12 +13,13 @@ from monitoring.application.errors import (
     CloudUnavailable,
     DeviceAuthenticationFailed,
 )
-from monitoring.domain.entities import MonitoringAlert, MonitoringRuleSet, TelemetryReading
+from monitoring.domain.entities import MonitoringAlert, MonitoringRuleSet, TelemetryReading, WaterReading
 from monitoring.domain.repositories import (
     DeviceAssignmentRepository,
     MonitoringAlertRepository,
     MonitoringRuleSetRepository,
     TelemetryReadingRepository,
+    WaterReadingRepository,
 )
 from monitoring.domain.services import RuleEvaluator
 from monitoring.domain.value_objects import DeviceAssignment, GeoPosition, SyncStatus
@@ -47,6 +48,14 @@ class IngestionResult:
     reading: TelemetryReading
     created: bool
     raised_alerts: list[MonitoringAlert]
+
+
+@dataclass(frozen=True)
+class WaterIngestionResult:
+    """Outcome of accepting one water reading submission."""
+
+    reading: WaterReading
+    created: bool
 
 
 @dataclass(frozen=True)
@@ -205,6 +214,39 @@ class TelemetryIngestionService:
                 "Raised %s alert for device %s", alert.type.value, alert.device_id
             )
         return IngestionResult(saved.reading, True, raised)
+
+
+class WaterReadingIngestionService:
+    """Coordinate the use case for accepting one water trough controller submission."""
+
+    def __init__(
+        self,
+        iam_anti_corruption_layer: IamAntiCorruptionLayer,
+        reading_repository: WaterReadingRepository,
+    ):
+        """Initialize the service with its context integration and repository."""
+        self._iam = iam_anti_corruption_layer
+        self._readings = reading_repository
+
+    def ingest(
+        self,
+        device_id: str,
+        api_key: str,
+        event_id: str,
+        recorded_at: datetime | None,
+        water_temperature: float | None,
+        invalid_reason: str | None,
+        heater_state: str,
+    ) -> WaterIngestionResult:
+        """Accept one water reading; a retry returns the stored reading."""
+        submitting_device = self._iam.authenticated_submitting_device(device_id, api_key)
+        if submitting_device is None:
+            raise DeviceAuthenticationFailed
+        reading = WaterReading.record(
+            submitting_device, event_id, recorded_at, water_temperature, invalid_reason, heater_state
+        )
+        saved = self._readings.save_idempotently(reading)
+        return WaterIngestionResult(saved.reading, saved.created)
 
 
 class MonitoringQueryService:

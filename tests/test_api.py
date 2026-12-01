@@ -20,6 +20,7 @@ from shared.infrastructure.database import db
 DEVICE_KEY = "test-only-key"
 MILKING_COW_ID = "9d4a5f3b-3a6e-4f84-8daa-4e5f6a7b8c93"
 READINGS_PATH = "/api/v1/monitoring/telemetry-readings"
+WATER_READINGS_PATH = "/api/v1/monitoring/water-readings"
 
 
 def reading_payload(event_id, device_id=MILKING_COW_ID, **measurements):
@@ -461,6 +462,165 @@ class AlertsApiTestCase(ApiTestCase):
                     headers={"X-API-Key": DEVICE_KEY},
                 )
                 self.assertEqual(response.status_code, 400)
+
+
+class WaterReadingApiTestCase(ApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.trough_id = str(uuid.uuid4())
+        self.app.extensions["iam_authentication_service"].register_device(
+            self.trough_id, "trough-test-key"
+        )
+
+    def post_water_reading(self, event_id, api_key="trough-test-key", **fields):
+        payload = {
+            "device_id": self.trough_id,
+            "event_id": event_id,
+            "recorded_at": "2026-11-07T10:00:00-05:00",
+            "water_temperature": 21.5,
+            "heater_state": "Off",
+        }
+        payload.update(fields)
+        return self.client.post(WATER_READINGS_PATH, json=payload, headers={"X-API-Key": api_key})
+
+    def test_creates_water_reading_with_utc_timestamp(self):
+        response = self.post_water_reading("water-create-1", heater_state="On")
+
+        self.assertEqual(response.status_code, 201)
+        reading = response.json["reading"]
+        self.assertEqual(reading["event_id"], "water-create-1")
+        self.assertEqual(reading["recorded_at"], "2026-11-07T15:00:00Z")
+        self.assertEqual(reading["water_temperature"], 21.5)
+        self.assertIsNone(reading["invalid_reason"])
+        self.assertEqual(reading["heater_state"], "On")
+        self.assertEqual(reading["sync_status"], "pending")
+
+    def test_identical_retry_returns_the_original_reading(self):
+        first = self.post_water_reading("water-retry-1")
+        retry = self.post_water_reading("water-retry-1")
+
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(retry.status_code, 200)
+        self.assertEqual(retry.json["reading"]["reading_id"], first.json["reading"]["reading_id"])
+
+    def test_reusing_event_id_for_other_content_conflicts(self):
+        self.post_water_reading("water-conflict-1")
+
+        for fields in ({"water_temperature": 21.6}, {"heater_state": "On"}):
+            with self.subTest(fields=fields):
+                response = self.post_water_reading("water-conflict-1", **fields)
+
+                self.assertEqual(response.status_code, 409)
+
+    def test_accepts_failed_probe_with_its_reason_and_echoes_it(self):
+        response = self.post_water_reading(
+            "water-probe-1", water_temperature=None, invalid_reason="Probe unplugged"
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertIsNone(response.json["reading"]["water_temperature"])
+        self.assertEqual(response.json["reading"]["invalid_reason"], "Probe unplugged")
+
+    def test_identical_retry_of_a_failed_probe_returns_the_original_reading(self):
+        fields = {"water_temperature": None, "invalid_reason": "Probe unplugged"}
+        first = self.post_water_reading("water-probe-retry-1", **fields)
+        retry = self.post_water_reading("water-probe-retry-1", **fields)
+
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(retry.status_code, 200)
+        self.assertEqual(retry.json["reading"]["reading_id"], first.json["reading"]["reading_id"])
+
+    def test_rejects_a_reading_with_both_or_neither_temperature_and_reason(self):
+        for fields in (
+            {"water_temperature": 21.5, "invalid_reason": "Probe unplugged"},
+            {"water_temperature": None, "invalid_reason": None},
+        ):
+            with self.subTest(fields=fields):
+                response = self.post_water_reading("water-both-1", **fields)
+
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json, {"error": "Invalid water reading data"})
+
+    def test_rejects_out_of_range_temperature_and_unknown_heater_state(self):
+        for fields in (
+            {"water_temperature": 60.1},
+            {"water_temperature": -10.1},
+            {"heater_state": "on"},
+            {"heater_state": "Maybe"},
+        ):
+            with self.subTest(fields=fields):
+                response = self.post_water_reading("water-range-1", **fields)
+
+                self.assertEqual(response.status_code, 400)
+
+    def test_rejects_malformed_water_reading_requests(self):
+        base = {
+            "device_id": self.trough_id,
+            "event_id": "water-shape-1",
+            "water_temperature": 21.5,
+            "heater_state": "Off",
+        }
+        without_heater = {key: value for key, value in base.items() if key != "heater_state"}
+        for body in (
+            without_heater,
+            {**base, "event_id": ""},
+            {**base, "recorded_at": "2026-11-07T10:00:00"},
+            {**base, "spo2": 98.0},
+        ):
+            with self.subTest(body=body):
+                response = self.client.post(
+                    WATER_READINGS_PATH, json=body, headers={"X-API-Key": "trough-test-key"}
+                )
+
+                self.assertEqual(response.status_code, 400)
+
+    def test_rejects_non_json_requests(self):
+        response = self.client.post(
+            WATER_READINGS_PATH,
+            data="{}",
+            content_type="text/plain",
+            headers={"X-API-Key": "trough-test-key"},
+        )
+
+        self.assertEqual(response.status_code, 415)
+
+    def test_rejects_wrong_or_missing_credentials(self):
+        self.assertEqual(
+            self.post_water_reading("water-auth-1", api_key="invalid-key").status_code, 401
+        )
+        without_key = self.client.post(
+            WATER_READINGS_PATH,
+            json={
+                "device_id": self.trough_id,
+                "event_id": "water-auth-2",
+                "water_temperature": 21.5,
+                "heater_state": "Off",
+            },
+        )
+        without_device = self.client.post(
+            WATER_READINGS_PATH,
+            json={"event_id": "water-auth-3", "water_temperature": 21.5, "heater_state": "Off"},
+            headers={"X-API-Key": "trough-test-key"},
+        )
+
+        self.assertEqual(without_key.status_code, 401)
+        self.assertEqual(without_key.json, {"error": "Missing X-API-Key"})
+        self.assertEqual(without_device.status_code, 401)
+        self.assertEqual(without_device.json, {"error": "Missing device_id"})
+
+    def test_accepts_authorization_apikey_header(self):
+        response = self.client.post(
+            WATER_READINGS_PATH,
+            json={
+                "device_id": self.trough_id,
+                "event_id": "water-authorization-1",
+                "water_temperature": 21.5,
+                "heater_state": "Off",
+            },
+            headers={"Authorization": "ApiKey trough-test-key"},
+        )
+
+        self.assertEqual(response.status_code, 201)
 
 
 class DeviceApiKeyHeaderTestCase(ApiTestCase):

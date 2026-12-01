@@ -12,7 +12,7 @@ from monitoring.application.errors import (
     DeviceAuthenticationFailed,
     SynchronizationDisabled,
 )
-from monitoring.domain.entities import MonitoringAlert, TelemetryReading
+from monitoring.domain.entities import MonitoringAlert, TelemetryReading, WaterReading
 from monitoring.domain.errors import TelemetryEventConflict
 from monitoring.domain.value_objects import GeoPosition
 from shared.interfaces.device_credentials import device_api_key_from_headers
@@ -55,6 +55,21 @@ class TelemetryReadingCreateRequest(BaseModel):
     )
 
 
+class WaterReadingCreateRequest(BaseModel):
+    """Request contract for submitting one water trough reading."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    device_id: str = Field(..., min_length=1, description="Canonical UUID of the trough controller.")
+    event_id: str = Field(..., min_length=1, max_length=128, description="Controller-generated retry key.")
+    recorded_at: datetime | None = Field(None, description="ISO 8601 observation time.")
+    water_temperature: float | None = Field(None, description="Water temperature in Celsius.")
+    invalid_reason: str | None = Field(
+        None, description="Why the probe could not capture a temperature."
+    )
+    heater_state: str = Field(..., description="Heater state, Off or On.")
+
+
 def _iso_utc(value: datetime) -> str:
     """Format an aware timestamp as ISO 8601 with a ``Z`` suffix."""
     return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
@@ -82,6 +97,21 @@ def _reading_payload(reading: TelemetryReading) -> dict[str, Any]:
             "accuracy_meters": position.accuracy_meters,
         },
         "invalid_reasons": reading.invalid_reasons.as_dict(),
+        "sync_status": reading.sync_status.value,
+    }
+
+
+def _water_reading_payload(reading: WaterReading) -> dict[str, Any]:
+    return {
+        "reading_id": str(reading.reading_id),
+        "device_id": reading.device_id,
+        "event_id": reading.event_id.value,
+        "recorded_at": _iso_utc(reading.recorded_at.value),
+        "water_temperature": None
+        if reading.water_temperature is None
+        else reading.water_temperature.celsius,
+        "invalid_reason": reading.invalid_reason,
+        "heater_state": reading.heater_state.value,
         "sync_status": reading.sync_status.value,
     }
 
@@ -158,6 +188,48 @@ def create_telemetry_reading():
     }
     status_code = 201 if result.created else 200
     return jsonify(body), status_code
+
+
+@monitoring_api.route("/api/v1/monitoring/water-readings", methods=["POST"])
+def create_water_reading():
+    """Accept one water temperature reading from an authenticated trough controller."""
+    if not request.is_json:
+        return jsonify({"error": "Content-Type must be application/json"}), 415
+
+    request_data = request.get_json(silent=True)
+    if request_data is None:
+        return jsonify({"error": "Invalid JSON request body"}), 400
+    if isinstance(request_data, dict) and not request_data.get("device_id"):
+        return jsonify({"error": "Missing device_id"}), 401
+
+    try:
+        reading_request = WaterReadingCreateRequest.model_validate(request_data)
+    except ValidationError:
+        return jsonify({"error": "Invalid water reading request"}), 400
+
+    api_key = device_api_key_from_headers(request.headers)
+    if not api_key:
+        return jsonify({"error": "Missing X-API-Key"}), 401
+
+    try:
+        result = current_app.extensions["water_reading_ingestion_service"].ingest(
+            reading_request.device_id,
+            api_key,
+            reading_request.event_id,
+            reading_request.recorded_at,
+            reading_request.water_temperature,
+            reading_request.invalid_reason,
+            reading_request.heater_state,
+        )
+    except DeviceAuthenticationFailed:
+        return jsonify({"error": "Invalid device_id or API key"}), 401
+    except TelemetryEventConflict:
+        return jsonify({"error": "event_id has already been used for a different water reading"}), 409
+    except ValueError:
+        return jsonify({"error": "Invalid water reading data"}), 400
+
+    status_code = 201 if result.created else 200
+    return jsonify({"reading": _water_reading_payload(result.reading)}), status_code
 
 
 @monitoring_api.route("/api/v1/monitoring/alerts", methods=["GET"])
