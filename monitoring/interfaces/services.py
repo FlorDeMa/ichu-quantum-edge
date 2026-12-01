@@ -275,6 +275,7 @@ def synchronize():
         "rulesRevision": result.rules_revision,
         "sentReadings": result.sent_readings,
         "sentAlerts": result.sent_alerts,
+        "sentWaterReadings": result.sent_water_readings,
         "synced": result.synced,
         "rejected": result.rejected,
         "deferred": result.deferred,

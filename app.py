@@ -92,6 +92,7 @@ def create_app() -> Flask:
         alert_repository,
         rule_repository,
         assignment_repository,
+        water_reading_repository,
         settings["SYNC_BATCH_SIZE"],
     )
 

@@ -10,6 +10,7 @@ import requests
 from monitoring.application.errors import (
     CloudBatchRejected,
     CloudCredentialsRejected,
+    CloudReadingRefused,
     CloudUnavailable,
     SynchronizationDisabled,
 )
@@ -116,14 +117,32 @@ class FakeAssignmentRepository:
 
 
 class FakeCloudGateway:
-    def __init__(self, rule_sets=(), batch_results=None, error=None, refused_reading_ids=(), assignments=()):
+    def __init__(
+        self,
+        rule_sets=(),
+        batch_results=None,
+        error=None,
+        refused_reading_ids=(),
+        assignments=(),
+        water_answers=(),
+    ):
         self.rule_sets = list(rule_sets)
         self.batch_results = batch_results
         self.error = error
         self.refused_reading_ids = set(refused_reading_ids)
         self.assignments = list(assignments)
+        self.water_answers = list(water_answers)
         self.fetch_requests = []
         self.sent_batches = []
+        self.water_requests = []
+
+    def send_water_reading(self, reading):
+        """Answer each water request with the next scripted outcome; None means accepted."""
+        self.water_requests.append(reading)
+        if self.water_answers:
+            answer = self.water_answers.pop(0)
+            if answer is not None:
+                raise answer
 
     def fetch_rules(self, after_revision):
         self.fetch_requests.append(after_revision)
@@ -165,6 +184,7 @@ class SynchronizationServiceTestCase(unittest.TestCase):
             FakeAlertRepository([]),
             rule_repository,
             FakeAssignmentRepository(),
+            FakeReadingRepository([]),
             batch_size=10,
         )
 
@@ -192,7 +212,7 @@ class SynchronizationServiceTestCase(unittest.TestCase):
                 CloudEntryResult("Alert", str(alert.alert_id), "Duplicate"),
             )
         )
-        service = SynchronizationService(cloud, readings, alerts, FakeRuleRepository(), FakeAssignmentRepository(), batch_size=10)
+        service = SynchronizationService(cloud, readings, alerts, FakeRuleRepository(), FakeAssignmentRepository(), FakeReadingRepository([]), batch_size=10)
 
         result = service.push_pending()
 
@@ -211,7 +231,7 @@ class SynchronizationServiceTestCase(unittest.TestCase):
                 CloudEntryResult("Reading", str(reading.reading_id), "Conflict", "Different telemetry"),
             )
         )
-        service = SynchronizationService(cloud, readings, FakeAlertRepository([]), FakeRuleRepository(), FakeAssignmentRepository(), batch_size=10)
+        service = SynchronizationService(cloud, readings, FakeAlertRepository([]), FakeRuleRepository(), FakeAssignmentRepository(), FakeReadingRepository([]), batch_size=10)
 
         first = service.push_pending()
 
@@ -233,7 +253,7 @@ class SynchronizationServiceTestCase(unittest.TestCase):
         last = make_reading("event-b", 38.7)
         readings = FakeReadingRepository([first, refused, last])
         cloud = FakeCloudGateway(refused_reading_ids=(refused.reading_id,))
-        service = SynchronizationService(cloud, readings, FakeAlertRepository([]), FakeRuleRepository(), FakeAssignmentRepository(), batch_size=10)
+        service = SynchronizationService(cloud, readings, FakeAlertRepository([]), FakeRuleRepository(), FakeAssignmentRepository(), FakeReadingRepository([]), batch_size=10)
 
         result = service.push_pending()
 
@@ -255,7 +275,7 @@ class SynchronizationServiceTestCase(unittest.TestCase):
         reading = make_reading("event-r", 38.5)
         readings = FakeReadingRepository([reading])
         cloud = FakeCloudGateway(error=CloudUnavailable("offline"))
-        service = SynchronizationService(cloud, readings, FakeAlertRepository([]), FakeRuleRepository(), FakeAssignmentRepository(), batch_size=10)
+        service = SynchronizationService(cloud, readings, FakeAlertRepository([]), FakeRuleRepository(), FakeAssignmentRepository(), FakeReadingRepository([]), batch_size=10)
 
         with self.assertRaises(CloudUnavailable):
             service.push_pending()
@@ -273,7 +293,7 @@ class SynchronizationServiceTestCase(unittest.TestCase):
         reading = make_reading("event-d", 38.5)
         readings = FakeReadingRepository([reading])
         cloud = FakeCloudGateway(batch_results=(CloudEntryResult("Reading", str(reading.reading_id), "Duplicate"),))
-        service = SynchronizationService(cloud, readings, FakeAlertRepository([]), FakeRuleRepository(), FakeAssignmentRepository(), batch_size=10)
+        service = SynchronizationService(cloud, readings, FakeAlertRepository([]), FakeRuleRepository(), FakeAssignmentRepository(), FakeReadingRepository([]), batch_size=10)
 
         result = service.push_pending()
 
@@ -289,6 +309,7 @@ class SynchronizationServiceTestCase(unittest.TestCase):
             FakeAlertRepository([]),
             FakeRuleRepository(),
             FakeAssignmentRepository(),
+            FakeReadingRepository([]),
             batch_size=10,
         )
 
@@ -304,19 +325,20 @@ class SynchronizationServiceTestCase(unittest.TestCase):
             FakeAlertRepository([]),
             FakeRuleRepository(),
             FakeAssignmentRepository(),
+            FakeReadingRepository([]),
             batch_size=10,
         )
 
         self.assertEqual(
             service.synchronize(),
-            SynchronizationResult(False, 0, 0, 0, 0, 0, 0, 0),
+            SynchronizationResult(False, 0, 0, 0, 0, 0, 0, 0, 0),
         )
 
     def test_assignments_are_replaced_by_the_cloud_list_and_counted(self):
         assignments = FakeAssignmentRepository()
         cloud = FakeCloudGateway(assignments=(DeviceAssignment(DEVICE_ID, None, "Heifer"),))
         service = SynchronizationService(
-            cloud, FakeReadingRepository([]), FakeAlertRepository([]), FakeRuleRepository(), assignments, batch_size=10
+            cloud, FakeReadingRepository([]), FakeAlertRepository([]), FakeRuleRepository(), assignments, FakeReadingRepository([]), batch_size=10
         )
 
         self.assertEqual(service.refresh_assignments(), 1)
@@ -331,6 +353,8 @@ class SynchronizationServiceTestCase(unittest.TestCase):
             gateway.send_batch([], [])
         with self.assertRaises(SynchronizationDisabled):
             gateway.fetch_assignments()
+        with self.assertRaises(SynchronizationDisabled):
+            gateway.send_water_reading(make_water_reading("water-disabled-1"))
 
 
 class FakeResponse:
@@ -418,6 +442,60 @@ class IchuCloudClientTestCase(unittest.TestCase):
             url, f"https://cloud.example.org/api/v1/edge-gateways/{GATEWAY_ID}/device-assignments"
         )
         self.assertEqual(kwargs["headers"]["X-Gateway-Key"], "gateway-test-key")
+
+    def test_accepted_and_retried_water_readings_are_posted_to_their_controller(self):
+        for status in (201, 200):
+            with self.subTest(status=status):
+                session = FakeSession(response=FakeResponse(status))
+
+                make_client(session).send_water_reading(DEVICE_ID, {"readingId": "reading-1"})
+
+                method, url, kwargs = session.calls[0]
+                self.assertEqual(method, "POST")
+                self.assertEqual(
+                    url, f"https://cloud.example.org/api/v1/water-controllers/{DEVICE_ID}/readings"
+                )
+                self.assertEqual(kwargs["headers"]["X-Gateway-Key"], "gateway-test-key")
+                self.assertEqual(kwargs["json"], {"readingId": "reading-1"})
+
+    def test_refused_water_reading_raises_reading_refused_with_the_problem_title(self):
+        for status in (400, 403, 404, 409):
+            with self.subTest(status=status):
+                problem = {"type": "urn:ichu:problem", "title": "WaterControllerNotFound"}
+                client = make_client(FakeSession(response=FakeResponse(status, problem)))
+
+                with self.assertRaises(CloudReadingRefused) as refused:
+                    client.send_water_reading(DEVICE_ID, {})
+
+                self.assertEqual(str(refused.exception), "WaterControllerNotFound")
+
+    def test_refused_water_reading_falls_back_to_the_problem_type_then_the_status(self):
+        typed = make_client(FakeSession(response=FakeResponse(409, {"type": "WaterReadingConflict"})))
+        with self.assertRaises(CloudReadingRefused) as refused:
+            typed.send_water_reading(DEVICE_ID, {})
+        self.assertEqual(str(refused.exception), "WaterReadingConflict")
+
+        bare = make_client(FakeSession(response=FakeResponse(404)))
+        with self.assertRaises(CloudReadingRefused) as refused:
+            bare.send_water_reading(DEVICE_ID, {})
+        self.assertEqual(
+            str(refused.exception), "The ICHU cloud API refused the reading with HTTP 404"
+        )
+
+    def test_unauthorized_water_answer_still_rejects_the_credentials(self):
+        client = make_client(FakeSession(response=FakeResponse(401)))
+
+        with self.assertRaises(CloudCredentialsRejected):
+            client.send_water_reading(DEVICE_ID, {})
+
+    def test_water_reading_outage_answers_raise_cloud_unavailable(self):
+        for session in (
+            FakeSession(response=FakeResponse(500)),
+            FakeSession(error=requests.ConnectionError("unreachable")),
+        ):
+            with self.subTest(session=session.response or session.error):
+                with self.assertRaises(CloudUnavailable):
+                    make_client(session).send_water_reading(DEVICE_ID, {})
 
 
 def cloud_assignment(device_id, lot_id, life_stage):
@@ -553,6 +631,69 @@ class ReadingContractTranslationTestCase(unittest.TestCase):
         )
 
 
+class WaterReadingContractTranslationTestCase(unittest.TestCase):
+    def contract_of(self, reading):
+        session = FakeSession(response=FakeResponse(201))
+        IchuCloudAntiCorruptionLayer(make_client(session)).send_water_reading(reading)
+        _, url, kwargs = session.calls[0]
+        return url, kwargs["json"]
+
+    def test_captured_temperature_is_sent_with_microsecond_capture_time(self):
+        reading = WaterReading.record(
+            SubmittingDevice(DEVICE_ID),
+            "water-contract-1",
+            datetime(2026, 11, 30, 5, 10, 0, 123456, tzinfo=UTC),
+            21.5,
+            None,
+            "On",
+        )
+
+        url, contract = self.contract_of(reading)
+
+        self.assertEqual(
+            url, f"https://cloud.example.org/api/v1/water-controllers/{DEVICE_ID}/readings"
+        )
+        self.assertEqual(
+            contract,
+            {
+                "readingId": str(reading.reading_id),
+                "temperature": 21.5,
+                "temperatureUnit": "Celsius",
+                "isValid": True,
+                "heaterState": "On",
+                "capturedAt": "2026-11-30T05:10:00.123456Z",
+            },
+        )
+
+    def test_whole_second_capture_time_keeps_the_microsecond_digits(self):
+        reading = WaterReading.record(
+            SubmittingDevice(DEVICE_ID), "water-contract-2", NOW, 21.5, None, "Off"
+        )
+
+        _, contract = self.contract_of(reading)
+
+        self.assertEqual(contract["capturedAt"], "2026-11-07T12:00:00.000000Z")
+
+    def test_failed_probe_is_sent_as_an_invalid_zero_without_its_reason(self):
+        reading = WaterReading.record(
+            SubmittingDevice(DEVICE_ID), "water-contract-3", NOW, None, "Probe unplugged", "Off"
+        )
+
+        _, contract = self.contract_of(reading)
+
+        self.assertEqual(
+            contract,
+            {
+                "readingId": str(reading.reading_id),
+                "temperature": 0,
+                "temperatureUnit": "Celsius",
+                "isValid": False,
+                "heaterState": "Off",
+                "capturedAt": "2026-11-07T12:00:00.000000Z",
+            },
+        )
+
+
 def cloud_threshold(metric):
     return {
         "thresholdId": str(uuid.uuid4()),
@@ -590,6 +731,114 @@ class CloudRulesTranslationTestCase(unittest.TestCase):
         self.assertIn("Hydration", logs.output[0])
 
 
+def make_water_reading(event_id, temperature=21.5, invalid_reason=None):
+    return WaterReading.record(SubmittingDevice(DEVICE_ID), event_id, NOW, temperature, invalid_reason, "Off")
+
+
+class WaterReadingSynchronizationTestCase(unittest.TestCase):
+    def synchronize_water(self, cloud, readings, batch_size=10):
+        """Build a service whose only pending records are the water readings; return it with their store."""
+        water = FakeReadingRepository(readings)
+        service = SynchronizationService(
+            cloud,
+            FakeReadingRepository([]),
+            FakeAlertRepository([]),
+            FakeRuleRepository(),
+            FakeAssignmentRepository(),
+            water,
+            batch_size=batch_size,
+        )
+        return service, water
+
+    def test_accepted_and_retried_water_readings_are_synced_and_counted(self):
+        cloud = FakeCloudGateway(rule_sets=(None,))
+        service, water = self.synchronize_water(
+            cloud, [make_water_reading("water-accepted-1"), make_water_reading("water-accepted-2")]
+        )
+
+        result = service.synchronize()
+
+        self.assertEqual(result, SynchronizationResult(False, 0, 0, 0, 2, 2, 0, 0, 0))
+        self.assertEqual({item.sync_status for item in water.readings.values()}, {SyncStatus.SYNCED})
+
+    def test_refused_water_reading_is_rejected_with_the_reason_and_the_queue_continues(self):
+        refused = make_water_reading("water-refused-1")
+        accepted = make_water_reading("water-refused-2")
+        cloud = FakeCloudGateway(
+            rule_sets=(None,),
+            water_answers=(CloudReadingRefused("WaterControllerNotFound"), None),
+        )
+        service, water = self.synchronize_water(cloud, [refused, accepted])
+
+        result = service.synchronize()
+
+        self.assertEqual(result, SynchronizationResult(False, 0, 0, 0, 2, 1, 1, 0, 0))
+        stored = water.readings[refused.reading_id]
+        self.assertEqual(
+            (stored.sync_status, stored.rejection_reason),
+            (SyncStatus.REJECTED, "WaterControllerNotFound"),
+        )
+        self.assertEqual(water.readings[accepted.reading_id].sync_status, SyncStatus.SYNCED)
+
+    def test_rejected_credentials_stop_the_water_push_and_keep_the_readings_pending(self):
+        reading = make_water_reading("water-credentials-1")
+        cloud = FakeCloudGateway(rule_sets=(None,), water_answers=(CloudCredentialsRejected(),))
+        service, water = self.synchronize_water(cloud, [reading])
+
+        with self.assertRaises(CloudCredentialsRejected):
+            service.synchronize()
+
+        stored = water.readings[reading.reading_id]
+        self.assertEqual((stored.sync_status, stored.sync_attempts), (SyncStatus.PENDING, 0))
+
+    def test_outage_defers_the_reading_counts_an_attempt_and_ends_the_cycle(self):
+        first = make_water_reading("water-outage-1")
+        second = make_water_reading("water-outage-2")
+        cloud = FakeCloudGateway(rule_sets=(None,), water_answers=(CloudUnavailable("offline"),))
+        service, water = self.synchronize_water(cloud, [first, second])
+
+        result = service.synchronize()
+
+        self.assertEqual(result, SynchronizationResult(False, 0, 0, 0, 1, 0, 0, 1, 0))
+        self.assertEqual(len(cloud.water_requests), 1)
+        stored = water.readings[first.reading_id]
+        self.assertEqual((stored.sync_status, stored.sync_attempts), (SyncStatus.PENDING, 1))
+        self.assertEqual(water.readings[second.reading_id].sync_attempts, 0)
+
+    def test_reading_that_keeps_failing_is_rejected_after_its_attempts_and_the_queue_moves_on(self):
+        stuck = make_water_reading("water-stuck-1")
+        accepted = make_water_reading("water-stuck-2")
+        cloud = FakeCloudGateway(
+            rule_sets=(None,) * MAX_SYNC_ATTEMPTS,
+            water_answers=(CloudUnavailable("offline"),) * MAX_SYNC_ATTEMPTS,
+        )
+        service, water = self.synchronize_water(cloud, [stuck, accepted])
+
+        results = [service.synchronize() for _ in range(MAX_SYNC_ATTEMPTS)]
+
+        self.assertEqual([result.deferred for result in results[:-1]], [1] * (MAX_SYNC_ATTEMPTS - 1))
+        self.assertEqual(results[-1], SynchronizationResult(False, 0, 0, 0, 2, 1, 1, 0, 0))
+        stored = water.readings[stuck.reading_id]
+        self.assertEqual(
+            (stored.sync_status, stored.rejection_reason),
+            (SyncStatus.REJECTED, "The ICHU cloud API was unavailable"),
+        )
+        self.assertEqual(water.readings[accepted.reading_id].sync_status, SyncStatus.SYNCED)
+
+    def test_water_readings_are_sent_up_to_the_sync_batch_size_per_cycle(self):
+        readings = [make_water_reading(f"water-batch-{index}") for index in range(3)]
+        cloud = FakeCloudGateway(rule_sets=(None,))
+        service, water = self.synchronize_water(cloud, readings, batch_size=2)
+
+        result = service.synchronize()
+
+        self.assertEqual(result.sent_water_readings, 2)
+        self.assertEqual(len(cloud.water_requests), 2)
+        self.assertEqual(
+            sum(item.sync_status is SyncStatus.PENDING for item in water.readings.values()), 1
+        )
+
+
 class SynchronizationCredentialsTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -620,6 +869,7 @@ class SynchronizationCredentialsTestCase(unittest.TestCase):
             MonitoringAlertRepository(),
             MonitoringRuleSetRepository(),
             DeviceAssignmentRepository(),
+            WaterReadingRepository(),
             batch_size=10,
         )
 
@@ -653,6 +903,41 @@ class SynchronizationEndpointTestCase(unittest.TestCase):
 
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json, {"error": "Cloud synchronization is not configured"})
+
+
+class WaterSynchronizationEndpointTestCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.directory = tempfile.TemporaryDirectory(prefix="ichu-edge-water-sync-", ignore_cleanup_errors=True)
+        environment = {
+            "APP_ENV": "development",
+            "DATABASE_PATH": os.path.join(cls.directory.name, "water-sync.db"),
+            "SEED_DEVELOPMENT_DATA": "false",
+            "CLOUD_API_BASE_URL": "",
+        }
+        with patch.dict(os.environ, environment, clear=True):
+            from app import create_app
+
+            cls.app = create_app()
+        cls.app.testing = True
+
+    def test_response_reports_the_water_readings_sent_and_their_outcomes(self):
+        WaterReadingRepository().save_idempotently(make_water_reading("water-endpoint-1"))
+        self.app.extensions["synchronization_service"] = SynchronizationService(
+            FakeCloudGateway(rule_sets=(None,)),
+            TelemetryReadingRepository(),
+            MonitoringAlertRepository(),
+            MonitoringRuleSetRepository(),
+            DeviceAssignmentRepository(),
+            WaterReadingRepository(),
+            batch_size=10,
+        )
+
+        response = self.app.test_client().post("/api/v1/synchronizations")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["sentWaterReadings"], 1)
+        self.assertEqual(response.json["synced"], 1)
 
 
 LEGACY_READINGS_TABLE = """
@@ -1004,6 +1289,7 @@ class AssignmentSynchronizationTestCase(unittest.TestCase):
             MonitoringAlertRepository(),
             MonitoringRuleSetRepository(),
             DeviceAssignmentRepository(),
+            WaterReadingRepository(),
             batch_size=10,
         )
         client = self.app.test_client()

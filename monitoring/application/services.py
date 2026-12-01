@@ -10,6 +10,7 @@ from typing import Callable, Protocol
 from monitoring.application.errors import (
     CloudBatchRejected,
     CloudCredentialsRejected,
+    CloudReadingRefused,
     CloudUnavailable,
     DeviceAuthenticationFailed,
 )
@@ -34,6 +35,7 @@ _CONFLICT_STATUS = "Conflict"
 _ANSWERED_STATUSES = _ACCEPTED_STATUSES | _REJECTED_STATUSES | {_CONFLICT_STATUS}
 _DEFAULT_REJECTION_REASON = "Rejected by the ICHU cloud API"
 _REFUSED_BATCH_REASON = "Refused by the ICHU cloud API as invalid"
+_UNAVAILABLE_REASON = "The ICHU cloud API was unavailable"
 
 
 def _utc_now() -> datetime:
@@ -78,6 +80,16 @@ class SyncResult:
 
 
 @dataclass(frozen=True)
+class WaterSyncResult:
+    """Outcome of pushing pending water readings, one cloud request each."""
+
+    sent: int
+    synced: int
+    rejected: int
+    deferred: int
+
+
+@dataclass(frozen=True)
 class SynchronizationResult:
     """Combined outcome of a rules and assignments refresh and a batch push."""
 
@@ -85,6 +97,7 @@ class SynchronizationResult:
     rules_revision: int
     sent_readings: int
     sent_alerts: int
+    sent_water_readings: int
     synced: int
     rejected: int
     deferred: int
@@ -125,6 +138,10 @@ class CloudGateway(Protocol):
         self, readings: list[TelemetryReading], alerts: list[MonitoringAlert]
     ) -> list[CloudEntryResult]:
         """Push a batch of readings and alerts and return the per-entry outcomes."""
+        ...
+
+    def send_water_reading(self, reading: WaterReading) -> None:
+        """Push one water reading; the cloud refuses a single reading with CloudReadingRefused."""
         ...
 
 
@@ -286,6 +303,7 @@ class SynchronizationService:
         alert_repository: MonitoringAlertRepository,
         rule_repository: MonitoringRuleSetRepository,
         assignment_repository: DeviceAssignmentRepository,
+        water_reading_repository: WaterReadingRepository,
         batch_size: int,
     ):
         """Initialize the service with the cloud port and its repositories."""
@@ -294,6 +312,7 @@ class SynchronizationService:
         self._alerts = alert_repository
         self._rules = rule_repository
         self._assignments = assignment_repository
+        self._water_readings = water_reading_repository
         self._batch_size = batch_size
 
     def refresh_rules(self) -> RuleRefreshResult:
@@ -327,6 +346,33 @@ class SynchronizationService:
             outcome[SyncStatus.REJECTED],
             outcome[SyncStatus.PENDING],
         )
+
+    def push_pending_water_readings(self) -> WaterSyncResult:
+        """Send pending water readings one request each; the first outage ends the cycle."""
+        outcome: Counter[SyncStatus] = Counter()
+        for reading in self._water_readings.find_pending(self._batch_size):
+            settled = self._water_readings.update_sync_status(self._send_water_reading(reading))
+            outcome[settled.sync_status] += 1
+            if settled.sync_status is SyncStatus.PENDING:
+                # Only an outage leaves a water reading pending, so the readings behind it wait.
+                break
+        return WaterSyncResult(
+            sum(outcome.values()),
+            outcome[SyncStatus.SYNCED],
+            outcome[SyncStatus.REJECTED],
+            outcome[SyncStatus.PENDING],
+        )
+
+    def _send_water_reading(self, reading: WaterReading) -> WaterReading:
+        """Send one water reading and return it in the state that the cloud's answer implies."""
+        try:
+            self._cloud.send_water_reading(reading)
+        except CloudReadingRefused as refusal:
+            return reading.mark_rejected(str(refusal))
+        except CloudUnavailable:
+            # Counting the attempt lets a reading the cloud never accepts stop blocking the queue.
+            return reading.defer_retry(_UNAVAILABLE_REASON, MAX_SYNC_ATTEMPTS)
+        return reading.mark_synced()
 
     def _push_batch(
         self,
@@ -402,30 +448,36 @@ class SynchronizationService:
             refresh = self.refresh_rules()
             assignments = self.refresh_assignments()
             push = self.push_pending()
+            water = self.push_pending_water_readings()
         except CloudUnavailable:
             logger.warning("Cloud synchronization deferred; records remain pending")
             raise
         except CloudCredentialsRejected:
             logger.warning("ICHU cloud rejected the edge gateway credentials; records remain pending")
             raise
+        synced = push.synced + water.synced
+        rejected = push.rejected + water.rejected
+        deferred = push.deferred + water.deferred
         logger.info(
-            "Refreshed %d assignments; synchronized %d readings and %d alerts "
+            "Refreshed %d assignments; synchronized %d readings, %d alerts and %d water readings "
             "(%d synced, %d rejected, %d deferred)",
             assignments,
             push.sent_readings,
             push.sent_alerts,
-            push.synced,
-            push.rejected,
-            push.deferred,
+            water.sent,
+            synced,
+            rejected,
+            deferred,
         )
         return SynchronizationResult(
             refresh.updated,
             refresh.revision,
             push.sent_readings,
             push.sent_alerts,
-            push.synced,
-            push.rejected,
-            push.deferred,
+            water.sent,
+            synced,
+            rejected,
+            deferred,
             assignments,
         )
 

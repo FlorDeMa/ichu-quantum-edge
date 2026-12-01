@@ -17,5 +17,9 @@ class CloudBatchRejected(Exception):
     """Raised when the ICHU cloud API refuses a whole batch as invalid."""
 
 
+class CloudReadingRefused(Exception):
+    """Raised when the ICHU cloud API refuses one water reading; the message is the cloud's reason."""
+
+
 class SynchronizationDisabled(Exception):
     """Raised when cloud synchronization is not configured for this gateway."""

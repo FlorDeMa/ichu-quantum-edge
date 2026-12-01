@@ -7,11 +7,14 @@ import requests
 from monitoring.application.errors import (
     CloudBatchRejected,
     CloudCredentialsRejected,
+    CloudReadingRefused,
     CloudUnavailable,
 )
 
 # 400 and 422 refuse the whole batch as invalid, unlike 401/403 or an outage.
 _BATCH_REFUSAL_STATUSES = frozenset({400, 422})
+# For a water reading, 403 means the controller is not assigned to this gateway's ranch, not a bad key.
+_WATER_REFUSAL_STATUSES = frozenset({400, 403, 404, 409})
 
 
 class IchuCloudClient:
@@ -53,11 +56,17 @@ class IchuCloudClient:
         )
         return self._json_object(response)
 
+    def send_water_reading(self, controller_id: str, payload: dict[str, Any]) -> None:
+        """Push one water reading to its trough controller; a refused reading raises CloudReadingRefused."""
+        url = f"{self._base_url}/api/v1/water-controllers/{controller_id}/readings"
+        self._send("POST", url, reading_refusal_statuses=_WATER_REFUSAL_STATUSES, json=payload)
+
     def _send(
         self,
         method: str,
         url: str,
         batch_refusal_statuses: frozenset[int] = frozenset(),
+        reading_refusal_statuses: frozenset[int] = frozenset(),
         **kwargs: Any,
     ) -> requests.Response:
         try:
@@ -70,6 +79,8 @@ class IchuCloudClient:
             )
         except requests.RequestException as error:
             raise CloudUnavailable("The ICHU cloud API could not be reached") from error
+        if response.status_code in reading_refusal_statuses:
+            raise CloudReadingRefused(self._refusal_reason(response))
         if response.status_code in (401, 403):
             raise CloudCredentialsRejected
         if response.status_code in batch_refusal_statuses:
@@ -81,6 +92,20 @@ class IchuCloudClient:
                 f"The ICHU cloud API answered with HTTP {response.status_code}"
             )
         return response
+
+    @staticmethod
+    def _refusal_reason(response: requests.Response) -> str:
+        """Return the problem title or type that the cloud gave for a refused reading."""
+        try:
+            problem = response.json()
+        except ValueError:
+            problem = None
+        if isinstance(problem, dict):
+            for key in ("title", "type"):
+                value = problem.get(key)
+                if isinstance(value, str) and value.strip():
+                    return value.strip()
+        return f"The ICHU cloud API refused the reading with HTTP {response.status_code}"
 
     @staticmethod
     def _json_object(response: requests.Response) -> dict[str, Any]:

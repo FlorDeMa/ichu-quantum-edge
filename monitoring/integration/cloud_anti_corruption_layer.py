@@ -7,7 +7,7 @@ from typing import Any
 
 from monitoring.application.errors import CloudUnavailable, SynchronizationDisabled
 from monitoring.application.services import CloudEntryResult
-from monitoring.domain.entities import MonitoringAlert, MonitoringRuleSet, TelemetryReading
+from monitoring.domain.entities import MonitoringAlert, MonitoringRuleSet, TelemetryReading, WaterReading
 from monitoring.domain.value_objects import (
     AlertSeverity,
     Coordinate,
@@ -62,6 +62,10 @@ class IchuCloudAntiCorruptionLayer:
         }
         return _entry_results_from_contract(self._client.send_telemetry_batch(payload))
 
+    def send_water_reading(self, reading: WaterReading) -> None:
+        """Push one water reading to the trough controller that submitted it."""
+        self._client.send_water_reading(reading.device_id, _water_reading_to_contract(reading))
+
 
 class DisabledCloudAntiCorruptionLayer:
     """Stand-in used when no cloud API is configured; every call is refused."""
@@ -80,10 +84,32 @@ class DisabledCloudAntiCorruptionLayer:
         """Refuse to send records because synchronization is disabled."""
         raise SynchronizationDisabled
 
+    def send_water_reading(self, reading: WaterReading) -> None:
+        """Refuse to send a water reading because synchronization is disabled."""
+        raise SynchronizationDisabled
+
 
 def _iso_utc(value: datetime) -> str:
     """Format an aware timestamp as ISO 8601 with a ``Z`` suffix."""
     return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _iso_utc_with_microseconds(value: datetime) -> str:
+    """Format an aware timestamp with microseconds, because the water contract always carries them."""
+    return value.astimezone(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+def _water_reading_to_contract(reading: WaterReading) -> dict[str, Any]:
+    temperature = reading.water_temperature
+    return {
+        "readingId": str(reading.reading_id),
+        # The cloud needs a number even for a failed probe; isValid stops it being shown as 0 °C.
+        "temperature": 0.0 if temperature is None else temperature.celsius,
+        "temperatureUnit": "Celsius",
+        "isValid": temperature is not None,
+        "heaterState": reading.heater_state.value,
+        "capturedAt": _iso_utc_with_microseconds(reading.recorded_at.value),
+    }
 
 
 def _reading_to_contract(reading: TelemetryReading) -> dict[str, Any]:
