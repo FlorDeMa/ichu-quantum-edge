@@ -48,6 +48,13 @@ class SyncStatus(Enum):
     REJECTED = "rejected"
 
 
+class HeaterState(Enum):
+    """Heater state of a water trough, spelled as the ICHU cloud contract spells it."""
+
+    OFF = "Off"
+    ON = "On"
+
+
 def canonical_device_identifier(value: str) -> str:
     """Return the lowercase canonical form of a device identifier UUID."""
     if not isinstance(value, str):
@@ -131,6 +138,18 @@ class BodyTemperature:
     def __post_init__(self) -> None:
         object.__setattr__(
             self, "celsius", _bounded_number("Body temperature", self.celsius, 30.0, 45.0)
+        )
+
+
+@dataclass(frozen=True)
+class WaterTemperature:
+    """A water temperature in degrees Celsius within the trough controller's probe range."""
+
+    celsius: float
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "celsius", _bounded_number("Water temperature", self.celsius, -10.0, 60.0)
         )
 
 

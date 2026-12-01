@@ -4,7 +4,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from monitoring.domain.entities import MonitoringAlert, MonitoringRuleSet, TelemetryReading
+from monitoring.domain.entities import (
+    MonitoringAlert,
+    MonitoringRuleSet,
+    TelemetryReading,
+    WaterReading,
+)
 from monitoring.domain.value_objects import AlertType, DeviceAssignment
 
 
@@ -33,6 +38,30 @@ class TelemetryReadingRepository(Protocol):
 
     def count_pending(self) -> int:
         """Return the number of readings not yet synchronized."""
+        ...
+
+
+@dataclass(frozen=True)
+class WaterReadingSaveResult:
+    """Persisted water reading and whether this call created the reading's event."""
+
+    reading: WaterReading
+    created: bool
+
+
+class WaterReadingRepository(Protocol):
+    """Persistence contract for water trough readings."""
+
+    def save_idempotently(self, reading: WaterReading) -> WaterReadingSaveResult:
+        """Persist a water reading or return its matching prior submission."""
+        ...
+
+    def find_pending(self, limit: int) -> list[WaterReading]:
+        """Return up to ``limit`` water readings not yet synchronized, oldest first."""
+        ...
+
+    def update_sync_status(self, reading: WaterReading) -> WaterReading:
+        """Persist the synchronization state of a water reading."""
         ...
 
 

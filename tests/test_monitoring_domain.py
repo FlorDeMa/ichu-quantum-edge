@@ -3,7 +3,13 @@ import unittest
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from monitoring.domain.entities import MonitoringAlert, MonitoringRuleSet, SubmittingDevice, TelemetryReading
+from monitoring.domain.entities import (
+    MonitoringAlert,
+    MonitoringRuleSet,
+    SubmittingDevice,
+    TelemetryReading,
+    WaterReading,
+)
 from monitoring.domain.value_objects import (
     ActivityIndex,
     AlertSeverity,
@@ -15,6 +21,7 @@ from monitoring.domain.value_objects import (
     Geofence,
     GeoPosition,
     HeartRate,
+    HeaterState,
     InvalidMeasurementReasons,
     MethaneIndex,
     MonitoredMetric,
@@ -22,6 +29,7 @@ from monitoring.domain.value_objects import (
     SyncStatus,
     TelemetryEventId,
     Threshold,
+    WaterTemperature,
 )
 
 
@@ -313,6 +321,104 @@ class TelemetryReadingTestCase(unittest.TestCase):
         self.assertTrue(original.same_telemetry_as(retry))
         self.assertFalse(original.same_telemetry_as(other_pulse))
         self.assertFalse(original.same_telemetry_as(other_methane))
+
+
+class WaterTemperatureValueObjectTestCase(unittest.TestCase):
+    def test_water_temperature_accepts_probe_range_boundaries(self):
+        self.assertEqual(WaterTemperature(-10).celsius, -10.0)
+        self.assertEqual(WaterTemperature(60.0).celsius, 60.0)
+
+    def test_water_temperature_rejects_out_of_range_non_finite_and_non_numeric_values(self):
+        for value in (-10.1, 60.1, math.nan, math.inf, True, "21.5"):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    WaterTemperature(value)
+
+    def test_heater_state_uses_the_cloud_spelling(self):
+        self.assertEqual(HeaterState("On"), HeaterState.ON)
+        self.assertEqual(HeaterState.OFF.value, "Off")
+        with self.assertRaises(ValueError):
+            HeaterState("on")
+
+
+class WaterReadingTestCase(unittest.TestCase):
+    def setUp(self):
+        self.device = SubmittingDevice(DEVICE_ID)
+
+    def test_reading_needs_exactly_one_temperature_or_invalid_reason(self):
+        with self.assertRaises(ValueError):
+            WaterReading.record(self.device, "water-1", None, None, None, "Off")
+        with self.assertRaises(ValueError):
+            WaterReading.record(self.device, "water-2", None, 21.5, "Probe unplugged", "Off")
+
+    def test_failed_probe_reading_has_no_temperature_and_a_stripped_reason(self):
+        reading = WaterReading.record(self.device, "water-3", None, None, "  Probe unplugged  ", "On")
+
+        self.assertIsNone(reading.water_temperature)
+        self.assertEqual(reading.invalid_reason, "Probe unplugged")
+        self.assertEqual(reading.heater_state, HeaterState.ON)
+        self.assertEqual(reading.sync_status, SyncStatus.PENDING)
+
+    def test_invalid_reason_must_have_one_to_two_hundred_characters(self):
+        for reason in ("   ", "x" * 201):
+            with self.subTest(reason=reason):
+                with self.assertRaises(ValueError):
+                    WaterReading.record(self.device, "water-4", None, None, reason, "Off")
+        accepted = WaterReading.record(self.device, "water-5", None, None, "x" * 200, "Off")
+        self.assertEqual(accepted.invalid_reason, "x" * 200)
+
+    def test_heater_state_must_be_the_cloud_spelling(self):
+        with self.assertRaises(ValueError):
+            WaterReading.record(self.device, "water-6", None, 21.5, None, "Maybe")
+
+    def test_reading_marks_whether_the_controller_supplied_the_time(self):
+        supplied = WaterReading.record(self.device, "water-7", NOW, 21.5, None, "Off")
+        generated = WaterReading.record(self.device, "water-8", None, 21.5, None, "Off")
+
+        self.assertTrue(supplied.timestamp_supplied)
+        self.assertFalse(generated.timestamp_supplied)
+
+    def test_sync_transitions_keep_the_rejection_reason_consistent(self):
+        reading = WaterReading.record(self.device, "water-9", None, 21.5, None, "Off")
+        rejected = reading.mark_rejected("WaterControllerNotFound")
+
+        self.assertEqual(rejected.sync_status, SyncStatus.REJECTED)
+        self.assertEqual(rejected.rejection_reason, "WaterControllerNotFound")
+        self.assertIsNone(reading.mark_synced().rejection_reason)
+        with self.assertRaises(ValueError):
+            reading.mark_rejected("   ")
+
+    def test_defer_retry_counts_attempts_and_rejects_when_they_run_out(self):
+        reading = WaterReading.record(self.device, "water-10", None, 21.5, None, "Off")
+
+        deferred = reading.defer_retry("Cloud unavailable", 2)
+        rejected = deferred.defer_retry("Cloud unavailable", 2)
+
+        self.assertEqual((deferred.sync_status, deferred.sync_attempts), (SyncStatus.PENDING, 1))
+        self.assertEqual((rejected.sync_status, rejected.sync_attempts), (SyncStatus.REJECTED, 2))
+        self.assertEqual(rejected.rejection_reason, "Cloud unavailable")
+
+    def test_same_telemetry_compares_temperature_heater_and_supplied_time(self):
+        original = WaterReading.record(self.device, "water-11", NOW, 21.5, None, "On")
+        retry = WaterReading.record(self.device, "water-11", NOW, 21.5, None, "On")
+        other_temperature = WaterReading.record(self.device, "water-11", NOW, 21.6, None, "On")
+        other_heater = WaterReading.record(self.device, "water-11", NOW, 21.5, None, "Off")
+        later = WaterReading.record(self.device, "water-11", NOW + timedelta(minutes=1), 21.5, None, "On")
+        generated = WaterReading.record(self.device, "water-11", None, 21.5, None, "On")
+
+        self.assertTrue(original.same_telemetry_as(retry))
+        self.assertFalse(original.same_telemetry_as(other_temperature))
+        self.assertFalse(original.same_telemetry_as(other_heater))
+        self.assertFalse(original.same_telemetry_as(later))
+        self.assertFalse(original.same_telemetry_as(generated))
+
+    def test_same_telemetry_compares_invalid_reasons_and_ignores_generated_time(self):
+        first = WaterReading.record(self.device, "water-12", None, None, "Probe unplugged", "Off")
+        second = WaterReading.record(self.device, "water-12", None, None, "Probe unplugged", "Off")
+        other_reason = WaterReading.record(self.device, "water-12", None, None, "Charger unplugged", "Off")
+
+        self.assertTrue(first.same_telemetry_as(second))
+        self.assertFalse(first.same_telemetry_as(other_reason))
 
 
 class MonitoringAlertTestCase(unittest.TestCase):
