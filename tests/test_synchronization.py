@@ -791,7 +791,7 @@ class WaterReadingSynchronizationTestCase(unittest.TestCase):
         stored = water.readings[reading.reading_id]
         self.assertEqual((stored.sync_status, stored.sync_attempts), (SyncStatus.PENDING, 0))
 
-    def test_outage_defers_the_reading_counts_an_attempt_and_ends_the_cycle(self):
+    def test_outage_keeps_the_reading_pending_without_an_attempt_and_ends_the_cycle(self):
         first = make_water_reading("water-outage-1")
         second = make_water_reading("water-outage-2")
         cloud = FakeCloudGateway(rule_sets=(None,), water_answers=(CloudUnavailable("offline"),))
@@ -802,28 +802,22 @@ class WaterReadingSynchronizationTestCase(unittest.TestCase):
         self.assertEqual(result, SynchronizationResult(False, 0, 0, 0, 1, 0, 0, 1, 0))
         self.assertEqual(len(cloud.water_requests), 1)
         stored = water.readings[first.reading_id]
-        self.assertEqual((stored.sync_status, stored.sync_attempts), (SyncStatus.PENDING, 1))
+        self.assertEqual((stored.sync_status, stored.sync_attempts), (SyncStatus.PENDING, 0))
         self.assertEqual(water.readings[second.reading_id].sync_attempts, 0)
 
-    def test_reading_that_keeps_failing_is_rejected_after_its_attempts_and_the_queue_moves_on(self):
-        stuck = make_water_reading("water-stuck-1")
-        accepted = make_water_reading("water-stuck-2")
+    def test_repeated_outages_never_reject_a_water_reading(self):
+        reading = make_water_reading("water-stuck-1")
         cloud = FakeCloudGateway(
-            rule_sets=(None,) * MAX_SYNC_ATTEMPTS,
-            water_answers=(CloudUnavailable("offline"),) * MAX_SYNC_ATTEMPTS,
+            rule_sets=(None,) * (MAX_SYNC_ATTEMPTS + 1),
+            water_answers=(CloudUnavailable("offline"),) * (MAX_SYNC_ATTEMPTS + 1),
         )
-        service, water = self.synchronize_water(cloud, [stuck, accepted])
+        service, water = self.synchronize_water(cloud, [reading])
 
-        results = [service.synchronize() for _ in range(MAX_SYNC_ATTEMPTS)]
+        for _ in range(MAX_SYNC_ATTEMPTS + 1):
+            service.synchronize()
 
-        self.assertEqual([result.deferred for result in results[:-1]], [1] * (MAX_SYNC_ATTEMPTS - 1))
-        self.assertEqual(results[-1], SynchronizationResult(False, 0, 0, 0, 2, 1, 1, 0, 0))
-        stored = water.readings[stuck.reading_id]
-        self.assertEqual(
-            (stored.sync_status, stored.rejection_reason),
-            (SyncStatus.REJECTED, "The ICHU cloud API was unavailable"),
-        )
-        self.assertEqual(water.readings[accepted.reading_id].sync_status, SyncStatus.SYNCED)
+        stored = water.readings[reading.reading_id]
+        self.assertEqual((stored.sync_status, stored.sync_attempts), (SyncStatus.PENDING, 0))
 
     def test_water_readings_are_sent_up_to_the_sync_batch_size_per_cycle(self):
         readings = [make_water_reading(f"water-batch-{index}") for index in range(3)]

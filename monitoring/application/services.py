@@ -35,7 +35,6 @@ _CONFLICT_STATUS = "Conflict"
 _ANSWERED_STATUSES = _ACCEPTED_STATUSES | _REJECTED_STATUSES | {_CONFLICT_STATUS}
 _DEFAULT_REJECTION_REASON = "Rejected by the ICHU cloud API"
 _REFUSED_BATCH_REASON = "Refused by the ICHU cloud API as invalid"
-_UNAVAILABLE_REASON = "The ICHU cloud API was unavailable"
 
 
 def _utc_now() -> datetime:
@@ -370,8 +369,8 @@ class SynchronizationService:
         except CloudReadingRefused as refusal:
             return reading.mark_rejected(str(refusal))
         except CloudUnavailable:
-            # Counting the attempt lets a reading the cloud never accepts stop blocking the queue.
-            return reading.defer_retry(_UNAVAILABLE_REASON, MAX_SYNC_ATTEMPTS)
+            # Like telemetry, an outage costs no attempt, so a slow cloud start cannot reject the reading.
+            return reading
         return reading.mark_synced()
 
     def _push_batch(
