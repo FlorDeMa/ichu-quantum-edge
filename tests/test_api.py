@@ -543,8 +543,8 @@ class WaterReadingApiTestCase(ApiTestCase):
 
     def test_rejects_out_of_range_temperature_and_unknown_heater_state(self):
         for fields in (
-            {"water_temperature": 60.1},
-            {"water_temperature": -10.1},
+            {"water_temperature": 125.1},
+            {"water_temperature": -55.1},
             {"heater_state": "on"},
             {"heater_state": "Maybe"},
         ):

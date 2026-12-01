@@ -143,13 +143,13 @@ class BodyTemperature:
 
 @dataclass(frozen=True)
 class WaterTemperature:
-    """A water temperature in degrees Celsius within the trough controller's probe range."""
+    """A water temperature in degrees Celsius within the DS18B20 range, so the overtemperature the controller reports still arrives."""
 
     celsius: float
 
     def __post_init__(self) -> None:
         object.__setattr__(
-            self, "celsius", _bounded_number("Water temperature", self.celsius, -10.0, 60.0)
+            self, "celsius", _bounded_number("Water temperature", self.celsius, -55.0, 125.0)
         )
 
 

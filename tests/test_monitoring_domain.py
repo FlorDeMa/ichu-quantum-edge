@@ -325,11 +325,11 @@ class TelemetryReadingTestCase(unittest.TestCase):
 
 class WaterTemperatureValueObjectTestCase(unittest.TestCase):
     def test_water_temperature_accepts_probe_range_boundaries(self):
-        self.assertEqual(WaterTemperature(-10).celsius, -10.0)
-        self.assertEqual(WaterTemperature(60.0).celsius, 60.0)
+        self.assertEqual(WaterTemperature(-55).celsius, -55.0)
+        self.assertEqual(WaterTemperature(125.0).celsius, 125.0)
 
     def test_water_temperature_rejects_out_of_range_non_finite_and_non_numeric_values(self):
-        for value in (-10.1, 60.1, math.nan, math.inf, True, "21.5"):
+        for value in (-55.1, 125.1, math.nan, math.inf, True, "21.5"):
             with self.subTest(value=value):
                 with self.assertRaises(ValueError):
                     WaterTemperature(value)

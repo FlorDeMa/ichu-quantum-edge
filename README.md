@@ -641,7 +641,7 @@ as for a collar.
   unchanged when the same reading is retried
 - `recorded_at` (`string`, optional): ISO 8601 observation time; when omitted, the service uses the
   current UTC time
-- `water_temperature` (`number`, optional): Celsius, from -10.0 to 60.0
+- `water_temperature` (`number`, optional): Celsius, from -55.0 to 125.0 (the DS18B20 range)
 - `invalid_reason` (`string`, optional): why the probe could not capture a temperature, from 1 to
   200 characters after trimming
 - `heater_state` (`string`, required): `Off` or `On`
