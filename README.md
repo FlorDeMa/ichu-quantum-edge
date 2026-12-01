@@ -808,9 +808,8 @@ on a real deployment.
   `201 Created` and `200 OK` mark the reading `synced`. `400`, `403`, `404`, and `409` reject that
   reading with the problem `title` from the cloud, otherwise its `type`, otherwise the HTTP status; a
   `403` means the controller is not assigned to a trough of this gateway's ranch. An outage (`5xx` or
-  no answer) keeps the reading `pending`, counts one attempt, and leaves the remaining water readings
-  for the next cycle; after 5 attempts the reading is `rejected` with `The ICHU cloud API was
-  unavailable`.
+  no answer) keeps the reading `pending` without counting an attempt, like telemetry, and leaves
+  the remaining water readings for the next cycle.
 - **Credentials**: an HTTP `401` or `403` from the cloud is reported as rejected gateway
   credentials (`502` from the synchronization endpoint). A `403` for a water reading rejects only
   that reading. Records stay `pending`.
