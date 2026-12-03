@@ -50,7 +50,7 @@ def run_synchronizer(
             continue
         failures = 0
         # A full batch that settled records means more are waiting, so the next cycle starts at once.
-        full_batch = result.sent_readings == batch_size or result.sent_alerts == batch_size
+        full_batch = batch_size in (result.sent_readings, result.sent_alerts, result.sent_water_readings)
         if full_batch and result.synced + result.rejected > 0:
             continue
         sleep(interval_seconds)

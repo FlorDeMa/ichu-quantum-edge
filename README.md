@@ -19,9 +19,10 @@ The service implements the edge side of the monitoring capability:
 - **Implemented**
   - device authentication with `device_id` and `X-API-Key`
   - ingestion of body temperature, activity index, heart rate, methane index, battery level and GPS position
+  - ingestion of water trough temperature, or the reason a failed probe could not capture one, with the heater state
   - idempotent persistence in SQLite with a per-reading synchronization status
   - local alerting from cached thresholds and geofences, with deduplication by severity
-  - store-and-forward synchronization of readings and alerts in batches
+  - store-and-forward synchronization of readings and alerts in batches, and of water readings one at a time
   - periodic synchronization as a separate command (`flask --app app synchronize`)
   - refresh of the cached monitoring rules from the cloud, with revision checks
   - refresh of the collar assignments (lot and life stage) from the cloud
@@ -227,7 +228,8 @@ Before the first request is served, `create_app()`:
 - loads and validates the configuration
 - initializes the SQLite database and creates the `devices`, `telemetry_readings`,
   `monitoring_alerts`, `monitoring_rule_sets`, `monitoring_thresholds`,
-  `monitoring_geofences`, and `device_assignments` tables when they are missing
+  `monitoring_geofences`, `device_assignments`, and `water_readings` tables when they are
+  missing
 - migrates stored device credentials to salted PBKDF2 verifiers, adds the
   revocation column to existing device tables, adds the `sync_attempts`
   column to existing reading and alert tables, and adds the `invalid_reasons`,
@@ -607,6 +609,88 @@ curl -X POST http://127.0.0.1:5000/api/v1/monitoring/telemetry-readings \
 JSON
 ```
 
+### Submit a water reading
+
+`POST /api/v1/monitoring/water-readings`
+
+The trough controller reports the water temperature, or the reason its probe could not capture one,
+together with the heater state. Register the controller with `flask --app app register-device` first,
+as for a collar.
+
+#### Required headers
+
+- `Content-Type: application/json`
+- `X-API-Key: <device api key>` (or `Authorization: ApiKey <device api key>`)
+
+#### Request body
+
+```json
+{
+  "device_id": "6e0b3f5a-2c4d-4b8e-9f10-7a3c5d2e8b41",
+  "event_id": "trough-6e0b-000042",
+  "recorded_at": "2026-11-07T10:00:00-05:00",
+  "water_temperature": 21.5,
+  "heater_state": "On"
+}
+```
+
+#### Request fields
+
+- `device_id` (`string`, required): canonical UUID of the trough controller
+- `event_id` (`string`, required, 1 to 128 characters): controller-generated identity, reused
+  unchanged when the same reading is retried
+- `recorded_at` (`string`, optional): ISO 8601 observation time; when omitted, the service uses the
+  current UTC time
+- `water_temperature` (`number`, optional): Celsius, from -55.0 to 125.0 (the DS18B20 range)
+- `invalid_reason` (`string`, optional): why the probe could not capture a temperature, from 1 to
+  200 characters after trimming
+- `heater_state` (`string`, required): `Off` or `On`
+
+A reading has exactly one of `water_temperature` and `invalid_reason`.
+
+#### Success response
+
+`201 Created` for a new reading; `200 OK` for an identical retry, which returns the original reading.
+
+```json
+{
+  "reading": {
+    "reading_id": "0d6a2f4e-8b1c-4e3a-9c7d-2f5b8a1e6c90",
+    "device_id": "6e0b3f5a-2c4d-4b8e-9f10-7a3c5d2e8b41",
+    "event_id": "trough-6e0b-000042",
+    "recorded_at": "2026-11-07T15:00:00Z",
+    "water_temperature": 21.5,
+    "invalid_reason": null,
+    "heater_state": "On",
+    "sync_status": "pending"
+  }
+}
+```
+
+#### Error responses
+
+- `400 Bad Request`: invalid JSON or payload, a temperature out of range, a blank or longer-than-200
+  reason, both or neither of `water_temperature` and `invalid_reason`, an unknown `heater_state`, a
+  naive timestamp, or an unknown field
+- `401 Unauthorized`: missing `device_id` or `X-API-Key`, or an invalid device and key pair
+- `409 Conflict`: the `event_id` was already used for a different water reading
+- `415 Unsupported Media Type`: request is not JSON
+
+```sh
+curl -X POST http://127.0.0.1:5000/api/v1/monitoring/water-readings \
+  -H 'Content-Type: application/json' \
+  -H "X-API-Key: ${DEVELOPMENT_DEVICE_API_KEY}" \
+  --data-binary @- <<'JSON'
+{
+  "device_id": "6e0b3f5a-2c4d-4b8e-9f10-7a3c5d2e8b41",
+  "event_id": "trough-6e0b-000042",
+  "recorded_at": "2026-11-07T10:00:00-05:00",
+  "water_temperature": 21.5,
+  "heater_state": "On"
+}
+JSON
+```
+
 ### List recent alerts
 
 `GET /api/v1/monitoring/alerts?device_id=<uuid>&limit=20`
@@ -644,14 +728,15 @@ curl "http://127.0.0.1:5000/api/v1/monitoring/alerts?device_id=bf6c7b5d-5c8a-4ba
 
 This is an operator action on the local network. It carries no device credentials. The service
 refreshes the cached rules when the cloud has a newer revision, replaces the collar assignments with
-the cloud's list, then pushes pending readings and alerts in one batch. The periodic synchronizer runs
-the same cycle on a timer; see [Run the synchronizer](#run-the-synchronizer).
+the cloud's list, pushes pending readings and alerts in one batch, and then sends each pending water
+reading in its own request. The periodic synchronizer runs the same cycle on a timer; see
+[Run the synchronizer](#run-the-synchronizer).
 
 #### Responses
 
-- `200 OK`: body holds `rulesUpdated`, `rulesRevision`, `sentReadings`, `sentAlerts`, `synced`,
-  `rejected`, `deferred` (conflicting entries that stay pending for another attempt), and
-  `assignments` (collar assignments received from the cloud)
+- `200 OK`: body holds `rulesUpdated`, `rulesRevision`, `sentReadings`, `sentAlerts`,
+  `sentWaterReadings`, `synced`, `rejected`, `deferred` (conflicting entries that stay pending for
+  another attempt), and `assignments` (collar assignments received from the cloud)
 - `502 Bad Gateway`: the ICHU cloud API rejected the edge gateway credentials; pending records
   are kept
 - `503 Service Unavailable`: synchronization is not configured
@@ -716,10 +801,21 @@ on a real deployment.
   halves and sends each half, readings before alerts, until the invalid entry is alone. That entry
   stays `pending` as `deferred` and, after 5 refusals, is `rejected` with `Refused by the ICHU cloud
   API as invalid`; the other entries follow their own answers.
+- **Water readings**: each pending water reading is sent alone to
+  `POST /api/v1/water-controllers/{controllerId}/readings` with the `X-Gateway-Key` header, where
+  `controllerId` is the device id of the trough controller. A failed probe is sent as
+  `temperature: 0` with `isValid: false`, so the web and mobile apps never show it as 0 °C.
+  `201 Created` and `200 OK` mark the reading `synced`. `400`, `403`, `404`, and `409` reject that
+  reading with the problem `title` from the cloud, otherwise its `type`, otherwise the HTTP status; a
+  `403` means the controller is not assigned to a trough of this gateway's ranch. An outage (`5xx` or
+  no answer) keeps the reading `pending` without counting an attempt, like telemetry, and leaves
+  the remaining water readings for the next cycle.
 - **Credentials**: an HTTP `401` or `403` from the cloud is reported as rejected gateway
-  credentials (`502` from the synchronization endpoint). Records stay `pending`.
+  credentials (`502` from the synchronization endpoint). A `403` for a water reading rejects only
+  that reading. Records stay `pending`.
 - **Store and forward**: when the cloud cannot be reached, nothing is marked and no record is lost.
-  The next synchronization sends the same records again.
+  The next synchronization sends the same records again. The exception is a water reading that an
+  outage interrupts, which counts an attempt as described above.
 
 ### Register a collar
 

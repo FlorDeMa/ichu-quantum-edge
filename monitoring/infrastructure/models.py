@@ -35,6 +35,30 @@ class TelemetryReadingModel(Model):
         )
 
 
+class WaterReadingModel(Model):
+    """ORM mapping for the ``water_readings`` table."""
+
+    reading_id = CharField(primary_key=True, max_length=36)
+    device_id = CharField(max_length=36)
+    event_id = CharField(max_length=128)
+    recorded_at = DateTimeField()
+    timestamp_supplied = BooleanField()
+    water_temperature = FloatField(null=True)
+    invalid_reason = TextField(null=True)
+    heater_state = CharField(max_length=8)
+    sync_status = CharField(max_length=16)
+    rejection_reason = TextField(null=True)
+    sync_attempts = IntegerField(default=0)
+
+    class Meta:
+        database = db
+        table_name = "water_readings"
+        indexes = (
+            (("device_id", "event_id"), True),
+            (("sync_status", "recorded_at"), False),
+        )
+
+
 class MonitoringAlertModel(Model):
     """ORM mapping for the ``monitoring_alerts`` table."""
 
