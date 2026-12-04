@@ -27,7 +27,7 @@ class FakeSynchronizationService:
 
 
 def cycle_result(sent_readings=0, sent_alerts=0):
-    return SynchronizationResult(False, 0, sent_readings, sent_alerts, sent_readings, 0, 0, 0)
+    return SynchronizationResult(False, 0, sent_readings, sent_alerts, 0, sent_readings, 0, 0, 0)
 
 
 class NextDelaySecondsTestCase(unittest.TestCase):
@@ -55,11 +55,20 @@ class RunSynchronizerTestCase(unittest.TestCase):
         self.assertEqual(delays, [30, 60, 15])
 
     def test_full_batch_that_settles_nothing_waits_for_the_interval(self):
-        unanswered = SynchronizationResult(False, 0, 100, 0, 0, 0, 0, 0)
+        unanswered = SynchronizationResult(False, 0, 100, 0, 0, 0, 0, 0, 0)
         service = FakeSynchronizationService([unanswered])
         delays = []
 
         run_synchronizer(service, 15, 100, sleep=delays.append, cycles=1)
+
+        self.assertEqual(delays, [15])
+
+    def test_full_water_batch_that_settles_records_continues_without_sleeping(self):
+        full_water_batch = SynchronizationResult(False, 0, 0, 0, 100, 100, 0, 0, 0)
+        service = FakeSynchronizationService([full_water_batch, cycle_result(sent_readings=1)])
+        delays = []
+
+        run_synchronizer(service, 15, 100, sleep=delays.append, cycles=2)
 
         self.assertEqual(delays, [15])
 

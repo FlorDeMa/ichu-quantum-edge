@@ -9,6 +9,16 @@ individually.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-04
+
+### Added
+
+- Device endpoints accept the API key as `Authorization: ApiKey <key>` in addition to `X-API-Key`, so
+  collars that send only the Authorization header can authenticate; `X-API-Key` wins when both are sent.
+- Water trough readings: `POST /api/v1/monitoring/water-readings` accepts the water temperature, or the
+  reason the probe could not capture one, with the heater state. Retries are idempotent by `event_id`,
+  and synchronization sends each reading to the ICHU cloud in its own request.
+
 ## [0.2.0] - 2026-11-14
 
 ### Removed

@@ -15,6 +15,7 @@ from monitoring.application.services import (
     MonitoringQueryService,
     SynchronizationService,
     TelemetryIngestionService,
+    WaterReadingIngestionService,
 )
 from monitoring.domain.services import RuleEvaluator
 from monitoring.infrastructure.cloud_client import IchuCloudClient
@@ -23,6 +24,7 @@ from monitoring.infrastructure.repositories import (
     MonitoringAlertRepository,
     MonitoringRuleSetRepository,
     TelemetryReadingRepository,
+    WaterReadingRepository,
 )
 from monitoring.integration.cloud_anti_corruption_layer import (
     DisabledCloudAntiCorruptionLayer,
@@ -65,6 +67,7 @@ def create_app() -> Flask:
     alert_repository = MonitoringAlertRepository()
     rule_repository = MonitoringRuleSetRepository()
     assignment_repository = DeviceAssignmentRepository()
+    water_reading_repository = WaterReadingRepository()
 
     app.extensions["iam_authentication_service"] = iam_service
     app.extensions["iam_anti_corruption_layer"] = iam_acl
@@ -77,6 +80,9 @@ def create_app() -> Flask:
         RuleEvaluator(),
         timedelta(minutes=settings["ALERT_DEDUPLICATION_MINUTES"]),
     )
+    app.extensions["water_reading_ingestion_service"] = WaterReadingIngestionService(
+        iam_acl, water_reading_repository
+    )
     app.extensions["monitoring_query_service"] = MonitoringQueryService(
         reading_repository, alert_repository, rule_repository
     )
@@ -86,6 +92,7 @@ def create_app() -> Flask:
         alert_repository,
         rule_repository,
         assignment_repository,
+        water_reading_repository,
         settings["SYNC_BATCH_SIZE"],
     )
 

@@ -13,6 +13,7 @@ from monitoring.domain.value_objects import (
     BodyTemperature,
     Geofence,
     GeoPosition,
+    HeaterState,
     HeartRate,
     InvalidMeasurementReasons,
     MethaneIndex,
@@ -20,6 +21,7 @@ from monitoring.domain.value_objects import (
     SyncStatus,
     TelemetryEventId,
     Threshold,
+    WaterTemperature,
     canonical_device_identifier,
 )
 
@@ -238,6 +240,149 @@ class TelemetryReading:
             other.invalid_reasons,
             other.heart_rate,
             other.methane_index,
+        )
+
+
+_MAX_INVALID_REASON_LENGTH = 200
+
+
+@dataclass(frozen=True)
+class WaterReading:
+    """An immutable water temperature reading from one trough controller, valid or failed."""
+
+    reading_id: uuid.UUID
+    submitting_device: SubmittingDevice
+    event_id: TelemetryEventId
+    recorded_at: RecordedAt
+    timestamp_supplied: bool
+    water_temperature: WaterTemperature | None
+    invalid_reason: str | None
+    heater_state: HeaterState
+    sync_status: SyncStatus = SyncStatus.PENDING
+    rejection_reason: str | None = None
+    sync_attempts: int = 0
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.reading_id, uuid.UUID):
+            raise TypeError("Reading identifier must be a UUID")
+        if not isinstance(self.submitting_device, SubmittingDevice):
+            raise TypeError("WaterReading requires a SubmittingDevice")
+        if not isinstance(self.event_id, TelemetryEventId):
+            raise TypeError("WaterReading requires a TelemetryEventId")
+        if not isinstance(self.recorded_at, RecordedAt):
+            raise TypeError("WaterReading requires a RecordedAt value")
+        if not isinstance(self.timestamp_supplied, bool):
+            raise TypeError("WaterReading timestamp_supplied must be a boolean")
+        if self.water_temperature is not None and not isinstance(
+            self.water_temperature, WaterTemperature
+        ):
+            raise TypeError("Water temperature must be a WaterTemperature value")
+        if not isinstance(self.heater_state, HeaterState):
+            raise TypeError("Heater state must be a HeaterState value")
+        if self.invalid_reason is not None:
+            if not isinstance(self.invalid_reason, str):
+                raise TypeError("Invalid reason must be text")
+            reason = self.invalid_reason.strip()
+            if not 1 <= len(reason) <= _MAX_INVALID_REASON_LENGTH:
+                raise ValueError("Invalid reason must have 1 to 200 characters")
+            object.__setattr__(self, "invalid_reason", reason)
+        # A measured temperature and a failed probe are exclusive; both at once would hide the failure.
+        if (self.water_temperature is None) == (self.invalid_reason is None):
+            raise ValueError("Water reading requires exactly one of a temperature or an invalid reason")
+        if not isinstance(self.sync_status, SyncStatus):
+            raise TypeError("WaterReading sync status must be a SyncStatus")
+        _check_rejection(self.sync_status, self.rejection_reason)
+        _check_sync_attempts(self.sync_attempts)
+
+    @classmethod
+    def record(
+        cls,
+        submitting_device: SubmittingDevice,
+        event_id: str,
+        recorded_at: datetime | None,
+        water_temperature: float | None,
+        invalid_reason: str | None,
+        heater_state: str,
+    ) -> "WaterReading":
+        """Create a new pending water reading, enforcing domain invariants."""
+        return cls(
+            uuid.uuid4(),
+            submitting_device,
+            TelemetryEventId(event_id),
+            RecordedAt.from_optional(recorded_at),
+            recorded_at is not None,
+            None if water_temperature is None else WaterTemperature(water_temperature),
+            invalid_reason,
+            HeaterState(heater_state),
+        )
+
+    @classmethod
+    def reconstitute(
+        cls,
+        reading_id: uuid.UUID,
+        submitting_device: SubmittingDevice,
+        event_id: TelemetryEventId,
+        recorded_at: RecordedAt,
+        timestamp_supplied: bool,
+        water_temperature: WaterTemperature | None,
+        invalid_reason: str | None,
+        heater_state: HeaterState,
+        sync_status: SyncStatus,
+        rejection_reason: str | None,
+        sync_attempts: int,
+    ) -> "WaterReading":
+        """Rebuild a persisted water reading with its stored synchronization state."""
+        return cls(
+            reading_id,
+            submitting_device,
+            event_id,
+            recorded_at,
+            timestamp_supplied,
+            water_temperature,
+            invalid_reason,
+            heater_state,
+            sync_status,
+            rejection_reason,
+            sync_attempts,
+        )
+
+    @property
+    def device_id(self) -> str:
+        """Return the submitting controller's identifier."""
+        return self.submitting_device.device_id
+
+    def mark_synced(self) -> "WaterReading":
+        """Return this reading as accepted or recognized by the cloud."""
+        return replace(self, sync_status=SyncStatus.SYNCED, rejection_reason=None)
+
+    def mark_rejected(self, reason: str) -> "WaterReading":
+        """Return this reading as rejected by the cloud, with the cloud's reason."""
+        return replace(self, sync_status=SyncStatus.REJECTED, rejection_reason=reason)
+
+    def defer_retry(self, reason: str, max_attempts: int) -> "WaterReading":
+        """Keep the record pending for another attempt, rejecting it once the attempts run out."""
+        if max_attempts < 1:
+            raise ValueError("Maximum synchronization attempts must be at least one")
+        attempts = self.sync_attempts + 1
+        if attempts >= max_attempts:
+            return replace(
+                self,
+                sync_status=SyncStatus.REJECTED,
+                rejection_reason=reason,
+                sync_attempts=attempts,
+            )
+        return replace(self, sync_attempts=attempts)
+
+    def same_telemetry_as(self, other: "WaterReading") -> bool:
+        """Return whether two submissions carry the same reading; time counts only when controller-supplied."""
+        if self.timestamp_supplied != other.timestamp_supplied:
+            return False
+        if self.timestamp_supplied and self.recorded_at != other.recorded_at:
+            return False
+        return (self.water_temperature, self.invalid_reason, self.heater_state) == (
+            other.water_temperature,
+            other.invalid_reason,
+            other.heater_state,
         )
 
 
