@@ -9,6 +9,16 @@ individually.
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-08
+
+### Added
+
+- `scripts/start_quantum_demo.ps1` starts a demo edge with its own database and quantum alerts,
+  registers devices from a private file, optionally opens an ngrok tunnel, and warms up the
+  classifier.
+- `scripts/demo_quantum_tour.py` runs a seeded, paced terminal tour of the quantum features for a
+  screen recording alongside the Wokwi collar and alert panel.
+
 ## [1.5.0] - 2026-12-07
 
 ### Added
