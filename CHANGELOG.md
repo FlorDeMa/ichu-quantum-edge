@@ -9,6 +9,8 @@ individually.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-07
+
 ### Added
 
 - `notebooks/quantum_math_walkthrough.ipynb`: the mathematics behind each quantum module (linear
