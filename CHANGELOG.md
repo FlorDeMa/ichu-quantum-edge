@@ -9,6 +9,15 @@ individually.
 
 ## [Unreleased]
 
+### Added
+
+- `quantum/domain/scalability.py`: dispatch instances built with NumPy for herds of up to 1000
+  collars, solved with top risk, greedy local search, Ocean tabu, simulated and path-integral
+  annealing, and an exact HiGHS MILP; and a kernel concentration experiment for the ZZ feature map
+  from 2 to 16 qubits.
+- `scripts/run_scalability_benchmark.py` and `docs/quantum-scalability.md` with the results, plus an
+  optional `--leap` column for the D-Wave Leap hybrid solver.
+
 ## [1.6.0] - 2026-12-08
 
 ### Added
