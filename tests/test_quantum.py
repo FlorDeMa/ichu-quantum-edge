@@ -204,6 +204,13 @@ class QuantumApiTestCase(unittest.TestCase):
                     self.assertTrue(result["feasible"])
                     self.assertEqual(len(result["selected_device_ids"]), 2)
 
+                noise_resp = client.get("/api/v1/quantum/noise-analysis?two_qubit_error=0.01")
+                self.assertEqual(noise_resp.status_code, 200)
+                self.assertIn("mitigated_error", noise_resp.json["vqe"])
+                self.assertIn("optimal_probability", noise_resp.json["qaoa"])
+                bad_noise = client.get("/api/v1/quantum/noise-analysis?two_qubit_error=abc")
+                self.assertEqual(bad_noise.status_code, 400)
+
                 # 6. Full benchmark summary
                 bench_resp = client.get("/api/v1/quantum/benchmark")
                 self.assertEqual(bench_resp.status_code, 200)

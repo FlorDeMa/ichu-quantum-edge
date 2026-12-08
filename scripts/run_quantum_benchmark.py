@@ -33,6 +33,10 @@ from sklearn.svm import SVC  # noqa: E402
 from quantum.domain.annealing_comparison import (  # noqa: E402
     solve_dispatch_with_simulated_annealing,
 )
+from quantum.domain.noise import (  # noqa: E402
+    evaluate_qaoa_under_noise,
+    evaluate_vqe_under_noise,
+)
 from quantum.domain.ocean_annealing import (  # noqa: E402
     OCEAN_SAMPLERS,
     PENALTY_MODES,
@@ -64,6 +68,9 @@ OCEAN_LABELS = {
     "path_integral_annealing": "Ocean path-integral (quantum) annealing",
 }
 PENALTY_LABELS = {"tight": "Tight", "qiskit_auto": "Qiskit automatic"}
+VQE_NOISE_LEVELS = (0.0, 0.001, 0.005, 0.01, 0.02, 0.05)
+QAOA_NOISE_LEVELS = (0.0, 0.005, 0.01, 0.02, 0.05)
+QAOA_NOISE_HERD_SIZES = (4, 6)
 
 
 def _mean_std(values: list[float]) -> str:
@@ -262,6 +269,44 @@ def benchmark_large_dispatch() -> list[str]:
     return lines
 
 
+def benchmark_vqe_noise() -> list[str]:
+    """Average the VQE energy error over the clinical scenarios at each noise level."""
+    lines = [
+        "| Two-qubit error | Mean error, noisy | Mean error, with ZNE | Error reduction |",
+        "|---|---|---|---|",
+    ]
+    for level in VQE_NOISE_LEVELS:
+        results = [evaluate_vqe_under_noise(sample, level) for _, sample in VQE_SCENARIOS]
+        noisy = statistics.mean(result.noisy_error for result in results)
+        mitigated = statistics.mean(result.mitigated_error for result in results)
+        reduction = f"{1 - mitigated / noisy:.0%}" if noisy > 1e-6 else "n/a"
+        lines.append(f"| {level:.3f} | {noisy:.4f} | {mitigated:.4f} | {reduction} |")
+    return lines
+
+
+def benchmark_qaoa_noise() -> list[str]:
+    """Measure how noise spreads the QAOA distribution away from the optimal dispatch."""
+    lines = [
+        "| Collars (qubits) | Two-qubit error | CX gates | P(optimum) | P(random guess) "
+        "| P(feasible) | Best sampled ratio |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for size in QAOA_NOISE_HERD_SIZES:
+        for level in QAOA_NOISE_LEVELS:
+            results = [
+                evaluate_qaoa_under_noise(_random_herd(size, seed), level)
+                for seed in DISPATCH_SEEDS
+            ]
+            lines.append(
+                f"| {size} | {level:.3f} | {results[0].two_qubit_gate_count} "
+                f"| {statistics.mean(r.optimal_probability for r in results):.3f} "
+                f"| {results[0].random_guess_probability:.3f} "
+                f"| {statistics.mean(r.feasible_probability for r in results):.3f} "
+                f"| {statistics.mean(r.approximation_ratio for r in results):.3f} |"
+            )
+    return lines
+
+
 def build_report() -> str:
     """Run every benchmark and return the Markdown report."""
     environment = (
@@ -302,6 +347,25 @@ def build_report() -> str:
         "penalty can change slightly between runs even with a fixed seed.",
         "",
         *benchmark_large_dispatch(),
+        "",
+        "## Noise: VQE with zero-noise extrapolation",
+        "",
+        "Aer noise model: depolarizing error p on `cx`, p/10 on `sx` and `x`, readout flips with "
+        "probability p. Expectation values are exact for the noisy circuit (no shot noise). The "
+        "VQE energy is measured at the optimal parameters and mitigated by global gate folding "
+        "at scales 1, 3 and 5 with a linear fit. Errors are averaged over the 5 VQE scenarios "
+        "above.",
+        "",
+        *benchmark_vqe_noise(),
+        "",
+        "## Noise: QAOA dispatch distribution",
+        "",
+        "Same noise model, QAOA p=1, 4096 shots, 3 random herds per size. P(optimum) is the "
+        "probability that one shot of the final circuit returns the optimal dispatch; P(random "
+        "guess) is 1/2^n. The best sampled ratio is what `MinimumEigenOptimizer` reports, because "
+        "it keeps the best of all shots.",
+        "",
+        *benchmark_qaoa_noise(),
         "",
     ]
     return "\n".join(sections)

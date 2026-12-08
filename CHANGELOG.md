@@ -9,6 +9,16 @@ individually.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-07
+
+### Added
+
+- Noise analysis with `qiskit-aer`: a depolarizing and readout noise model scaled by the two-qubit
+  error rate, VQE mitigated with zero-noise extrapolation (global gate folding), and QAOA measured by
+  the probability of sampling the optimal dispatch. `GET /api/v1/quantum/noise-analysis` returns
+  both for one error rate.
+- The benchmark sweeps the two-qubit error from 0 to 5% for VQE and QAOA.
+
 ## [1.3.0] - 2026-12-07
 
 ### Added

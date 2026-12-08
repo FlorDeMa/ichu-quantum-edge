@@ -8,10 +8,10 @@ Synthetic collar dataset, 3 classes, 4 features, seeds [0, 1, 2, 3, 4].
 
 | Samples per class | Train / test | Model | Test accuracy (mean ± std) | Fit time (s) |
 |---|---|---|---|---|
-| 20 | 45 / 15 | QSVC (ZZ, 4 qubits) | 0.800 ± 0.082 | 2.531 |
+| 20 | 45 / 15 | QSVC (ZZ, 4 qubits) | 0.800 ± 0.082 | 2.598 |
 | 20 | 45 / 15 | SVC (RBF) | 1.000 ± 0.000 | 0.001 |
-| 20 | 45 / 15 | Random Forest | 0.960 ± 0.060 | 0.033 |
-| 40 | 90 / 30 | QSVC (ZZ, 4 qubits) | 0.900 ± 0.067 | 10.546 |
+| 20 | 45 / 15 | Random Forest | 0.960 ± 0.060 | 0.035 |
+| 40 | 90 / 30 | QSVC (ZZ, 4 qubits) | 0.900 ± 0.067 | 10.382 |
 | 40 | 90 / 30 | SVC (RBF) | 0.993 ± 0.015 | 0.001 |
 | 40 | 90 / 30 | Random Forest | 0.980 ± 0.018 | 0.036 |
 
@@ -19,9 +19,9 @@ Synthetic collar dataset, 3 classes, 4 features, seeds [0, 1, 2, 3, 4].
 
 | Scenario | Exact energy | VQE energy | Absolute error | Stress score | VQE time (s) |
 |---|---|---|---|---|---|
-| Normal | -1.0694 | -1.0694 | < 1e-6 | 0.000 | 0.198 |
+| Normal | -1.0694 | -1.0694 | < 1e-6 | 0.000 | 0.203 |
 | Possible estrus | -1.5555 | -1.5555 | < 1e-6 | 0.221 | 0.138 |
-| Fever | -2.9176 | -2.9176 | < 1e-6 | 0.840 | 0.143 |
+| Fever | -2.9176 | -2.9176 | < 1e-6 | 0.840 | 0.148 |
 | Tachycardia | -2.6553 | -2.6097 | 4.55e-02 | 0.700 | 0.165 |
 | Combined stress | -3.9901 | -3.9901 | < 1e-6 | 1.000 | 0.163 |
 
@@ -31,18 +31,18 @@ Random herds around one ranch, seeds [0, 1, 2]; the optimum comes from exact dia
 
 | Collars (qubits) | Method | Optimal runs | Mean ratio to optimum | Mean time (s) |
 |---|---|---|---|---|
-| 4 | QAOA (p=1, COBYLA) | 3/3 | 1.000 | 0.659 |
+| 4 | QAOA (p=1, COBYLA) | 3/3 | 1.000 | 0.609 |
 | 4 | Simulated annealing (NumPy) | 3/3 | 1.000 | 0.007 |
 | 4 | Ocean simulated annealing | 3/3 | 1.000 | 0.015 |
-| 4 | Ocean path-integral (quantum) annealing | 3/3 | 1.000 | 0.055 |
-| 6 | QAOA (p=1, COBYLA) | 3/3 | 1.000 | 2.063 |
+| 4 | Ocean path-integral (quantum) annealing | 3/3 | 1.000 | 0.053 |
+| 6 | QAOA (p=1, COBYLA) | 3/3 | 1.000 | 2.084 |
 | 6 | Simulated annealing (NumPy) | 3/3 | 1.000 | 0.010 |
 | 6 | Ocean simulated annealing | 2/3 | 0.990 | 0.016 |
-| 6 | Ocean path-integral (quantum) annealing | 3/3 | 1.000 | 0.095 |
-| 8 | QAOA (p=1, COBYLA) | 3/3 | 1.000 | 13.084 |
+| 6 | Ocean path-integral (quantum) annealing | 3/3 | 1.000 | 0.096 |
+| 8 | QAOA (p=1, COBYLA) | 3/3 | 1.000 | 12.794 |
 | 8 | Simulated annealing (NumPy) | 3/3 | 1.000 | 0.013 |
-| 8 | Ocean simulated annealing | 3/3 | 1.000 | 0.018 |
-| 8 | Ocean path-integral (quantum) annealing | 3/3 | 1.000 | 0.149 |
+| 8 | Ocean simulated annealing | 3/3 | 1.000 | 0.019 |
+| 8 | Ocean path-integral (quantum) annealing | 3/3 | 1.000 | 0.150 |
 
 ## Alert dispatch at larger scale: D-Wave Ocean samplers
 
@@ -50,15 +50,45 @@ QAOA on a statevector simulator needs 2^n amplitudes, so larger herds use only t
 
 | Collars (variables) | Penalty | Method | Optimal runs | Mean ratio to optimum | Mean penalty | Mean time (s) |
 |---|---|---|---|---|---|---|
-| 12 | Qiskit automatic | Ocean simulated annealing | 1/3 | 0.967 | 16.12 | 0.021 |
-| 12 | Qiskit automatic | Ocean path-integral (quantum) annealing | 2/3 | 0.976 | 16.12 | 0.295 |
-| 12 | Tight | Ocean simulated annealing | 3/3 | 1.000 | 1.29 | 0.023 |
-| 12 | Tight | Ocean path-integral (quantum) annealing | 3/3 | 1.000 | 1.29 | 0.298 |
+| 12 | Qiskit automatic | Ocean simulated annealing | 1/3 | 0.967 | 16.12 | 0.022 |
+| 12 | Qiskit automatic | Ocean path-integral (quantum) annealing | 2/3 | 0.976 | 16.12 | 0.303 |
+| 12 | Tight | Ocean simulated annealing | 3/3 | 1.000 | 1.29 | 0.022 |
+| 12 | Tight | Ocean path-integral (quantum) annealing | 3/3 | 1.000 | 1.29 | 0.302 |
 | 20 | Qiskit automatic | Ocean simulated annealing | 1/3 | 0.973 | 35.69 | 0.030 |
-| 20 | Qiskit automatic | Ocean path-integral (quantum) annealing | 1/3 | 0.950 | 35.69 | 0.747 |
-| 20 | Tight | Ocean simulated annealing | 3/3 | 1.000 | 1.30 | 0.032 |
-| 20 | Tight | Ocean path-integral (quantum) annealing | 3/3 | 1.000 | 1.30 | 0.770 |
+| 20 | Qiskit automatic | Ocean path-integral (quantum) annealing | 1/3 | 0.958 | 35.69 | 0.758 |
+| 20 | Tight | Ocean simulated annealing | 3/3 | 1.000 | 1.30 | 0.033 |
+| 20 | Tight | Ocean path-integral (quantum) annealing | 3/3 | 1.000 | 1.30 | 0.750 |
 | 30 | Qiskit automatic | Ocean simulated annealing | 0/3 | 0.943 | 70.22 | 0.046 |
-| 30 | Qiskit automatic | Ocean path-integral (quantum) annealing | 1/3 | 0.952 | 70.22 | 1.605 |
-| 30 | Tight | Ocean simulated annealing | 3/3 | 1.000 | 1.32 | 0.047 |
-| 30 | Tight | Ocean path-integral (quantum) annealing | 3/3 | 1.000 | 1.32 | 1.639 |
+| 30 | Qiskit automatic | Ocean path-integral (quantum) annealing | 1/3 | 0.952 | 70.22 | 1.624 |
+| 30 | Tight | Ocean simulated annealing | 3/3 | 1.000 | 1.32 | 0.048 |
+| 30 | Tight | Ocean path-integral (quantum) annealing | 3/3 | 1.000 | 1.32 | 1.637 |
+
+## Noise: VQE with zero-noise extrapolation
+
+Aer noise model: depolarizing error p on `cx`, p/10 on `sx` and `x`, readout flips with probability p. Expectation values are exact for the noisy circuit (no shot noise). The VQE energy is measured at the optimal parameters and mitigated by global gate folding at scales 1, 3 and 5 with a linear fit. Errors are averaged over the 5 VQE scenarios above.
+
+| Two-qubit error | Mean error, noisy | Mean error, with ZNE | Error reduction |
+|---|---|---|---|
+| 0.000 | 0.0000 | 0.0000 | n/a |
+| 0.001 | 0.0068 | 0.0010 | 85% |
+| 0.005 | 0.0338 | 0.0059 | 83% |
+| 0.010 | 0.0671 | 0.0137 | 80% |
+| 0.020 | 0.1328 | 0.0350 | 74% |
+| 0.050 | 0.3214 | 0.1338 | 58% |
+
+## Noise: QAOA dispatch distribution
+
+Same noise model, QAOA p=1, 4096 shots, 3 random herds per size. P(optimum) is the probability that one shot of the final circuit returns the optimal dispatch; P(random guess) is 1/2^n. The best sampled ratio is what `MinimumEigenOptimizer` reports, because it keeps the best of all shots.
+
+| Collars (qubits) | Two-qubit error | CX gates | P(optimum) | P(random guess) | P(feasible) | Best sampled ratio |
+|---|---|---|---|---|---|---|
+| 4 | 0.000 | 12 | 0.128 | 0.062 | 0.737 | 1.000 |
+| 4 | 0.005 | 12 | 0.134 | 0.062 | 0.705 | 1.000 |
+| 4 | 0.010 | 12 | 0.119 | 0.062 | 0.687 | 1.000 |
+| 4 | 0.020 | 12 | 0.106 | 0.062 | 0.654 | 1.000 |
+| 4 | 0.050 | 12 | 0.095 | 0.062 | 0.554 | 1.000 |
+| 6 | 0.000 | 30 | 0.023 | 0.016 | 0.405 | 1.000 |
+| 6 | 0.005 | 30 | 0.020 | 0.016 | 0.383 | 1.000 |
+| 6 | 0.010 | 30 | 0.015 | 0.016 | 0.228 | 1.000 |
+| 6 | 0.020 | 30 | 0.020 | 0.016 | 0.347 | 1.000 |
+| 6 | 0.050 | 30 | 0.021 | 0.016 | 0.307 | 1.000 |
