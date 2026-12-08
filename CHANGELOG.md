@@ -9,6 +9,8 @@ individually.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-07
+
 ### Added
 
 - `scripts/run_quantum_benchmark.py` compares QSVC, VQE and QAOA with classical baselines over fixed
