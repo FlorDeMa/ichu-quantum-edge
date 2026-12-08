@@ -84,6 +84,11 @@ def create_app() -> Flask:
         assignment_repository,
         RuleEvaluator(),
         timedelta(minutes=settings["ALERT_DEDUPLICATION_MINUTES"]),
+        quantum_violation_evaluator=(
+            quantum_service.evaluate_reading_violations
+            if settings["QUANTUM_ALERTS_ENABLED"]
+            else None
+        ),
     )
     app.extensions["water_reading_ingestion_service"] = WaterReadingIngestionService(
         iam_acl, water_reading_repository
