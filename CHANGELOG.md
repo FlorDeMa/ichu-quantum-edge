@@ -9,6 +9,8 @@ individually.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-07
+
 ### Added
 
 - D-Wave Ocean solver for the alert dispatch QUBO: a dimod binary quadratic model sampled with
