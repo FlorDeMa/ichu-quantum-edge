@@ -9,6 +9,15 @@ individually.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-07
+
+### Added
+
+- `notebooks/quantum_math_walkthrough.ipynb`: the mathematics behind each quantum module (linear
+  algebra, the sensor Ising Hamiltonian and VQE, the quantum kernel, the dispatch QUBO and its
+  penalty, noise and zero-noise extrapolation), committed with executed outputs and figures.
+- `requirements-notebook.txt` and a test that executes the notebook when its tooling is installed.
+
 ## [1.4.0] - 2026-12-07
 
 ### Added
