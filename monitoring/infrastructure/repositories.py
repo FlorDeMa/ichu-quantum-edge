@@ -129,6 +129,33 @@ class TelemetryReadingRepository:
             .count()
         )
 
+    def find_latest(self, limit: int, device_id: str | None = None) -> list[TelemetryReading]:
+        """Return up to ``limit`` newest telemetry readings, optionally filtered by device."""
+        query = TelemetryReadingModel.select()
+        if device_id is not None:
+            canonical_id = canonical_device_identifier(device_id)
+            query = query.where(TelemetryReadingModel.device_id == canonical_id)
+        rows = query.order_by(TelemetryReadingModel.recorded_at.desc()).limit(limit)
+        return [self._to_entity(row) for row in rows]
+
+    def find_latest_per_device(self, limit: int = 6) -> list[TelemetryReading]:
+        """Return the newest telemetry reading per distinct device, up to ``limit`` devices."""
+        rows = (
+            TelemetryReadingModel.select()
+            .order_by(TelemetryReadingModel.recorded_at.desc())
+            .limit(max(limit * 10, 50))
+        )
+        seen_devices: set[str] = set()
+        latest: list[TelemetryReading] = []
+        for row in rows:
+            if row.device_id in seen_devices:
+                continue
+            seen_devices.add(row.device_id)
+            latest.append(self._to_entity(row))
+            if len(latest) >= limit:
+                break
+        return latest
+
     @staticmethod
     def _find_event(device_id: str, event_id: str):
         return TelemetryReadingModel.get_or_none(

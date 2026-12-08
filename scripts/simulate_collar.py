@@ -27,6 +27,7 @@ MODES = (
     "tachycardia-critical",
     "methane-spike",
     "methane-critical",
+    "estrus",
 )
 REQUEST_TIMEOUT_SECONDS = 10
 SEND_ATTEMPTS = 3
@@ -50,16 +51,19 @@ class CollarRejected(Exception):
 
 def build_reading(mode, device_id, event_id, sequence, rng, now):
     """Build one reading with the same fields and rounding as the collar firmware."""
+    activity_index = rng.uniform(72.0, 92.0) if mode == "estrus" else rng.uniform(30.0, 60.0)
     reading = {
         "device_id": device_id,
         "event_id": event_id,
         "recorded_at": now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "battery_level": round(max(5.0, 95.0 - 0.1 * (sequence - 1)), 2),
-        "activity_index": round(rng.uniform(30.0, 60.0), 2),
+        "activity_index": round(activity_index, 2),
     }
     if mode == "fever":
         # Above the 39.5 C maximum of the development rule, so the edge raises a Critical alert.
         reading["body_temperature"] = round(rng.uniform(40.0, 40.6), 2)
+    elif mode == "estrus":
+        reading["body_temperature"] = round(rng.uniform(39.1, 39.5), 2)
     elif mode == "sensor-failure":
         reading["invalid_reasons"] = {"body_temperature": "Temperature sensor not responding"}
     else:
@@ -89,6 +93,8 @@ def build_reading(mode, device_id, event_id, sequence, rng, now):
     elif mode == "tachycardia-critical":
         # Above the 90 bpm Critical maximum of the development rules.
         reading["heart_rate"] = round(rng.uniform(100.0, 120.0), 2)
+    elif mode == "estrus":
+        reading["heart_rate"] = round(rng.uniform(78.0, 90.0), 2)
     else:
         reading["heart_rate"] = round(rng.uniform(55.0, 75.0), 2)
     return reading
