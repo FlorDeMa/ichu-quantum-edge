@@ -9,6 +9,13 @@ individually.
 
 ## [Unreleased]
 
+### Added
+
+- `quantum` bounded context built with Qiskit and NumPy: a linear algebra toolkit and statevector
+  simulator, a VQE stress score over a 2-qubit Ising Hamiltonian built from collar sensors, a quantum
+  kernel SVM (QSVC) that classifies estrus and critical anomalies, and a QUBO alert dispatch solved with
+  QAOA and compared with simulated annealing and an exact solver.
+
 ## [1.0.0] - 2026-12-04
 
 ### Added
