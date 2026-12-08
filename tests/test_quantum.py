@@ -195,6 +195,14 @@ class QuantumApiTestCase(unittest.TestCase):
                 dispatch_resp = client.get("/api/v1/quantum/dispatch-plan?k=2")
                 self.assertEqual(dispatch_resp.status_code, 200)
                 self.assertEqual(len(dispatch_resp.json["qaoa"]["selected_device_ids"]), 2)
+                ocean = dispatch_resp.json["oceanAnnealing"]
+                self.assertEqual(
+                    [result["sampler"] for result in ocean],
+                    ["simulated_annealing", "path_integral_annealing"],
+                )
+                for result in ocean:
+                    self.assertTrue(result["feasible"])
+                    self.assertEqual(len(result["selected_device_ids"]), 2)
 
                 # 6. Full benchmark summary
                 bench_resp = client.get("/api/v1/quantum/benchmark")

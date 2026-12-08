@@ -10,6 +10,7 @@ import platform
 import statistics
 import sys
 import time
+from itertools import combinations, product
 from pathlib import Path
 
 import numpy as np
@@ -32,6 +33,11 @@ from sklearn.svm import SVC  # noqa: E402
 from quantum.domain.annealing_comparison import (  # noqa: E402
     solve_dispatch_with_simulated_annealing,
 )
+from quantum.domain.ocean_annealing import (  # noqa: E402
+    OCEAN_SAMPLERS,
+    PENALTY_MODES,
+    solve_dispatch_with_ocean,
+)
 from quantum.domain.qaoa_routing import (  # noqa: E402
     CollarNode,
     QaoaDispatchOptimizer,
@@ -52,6 +58,12 @@ VQE_SCENARIOS = (
 DISPATCH_HERD_SIZES = (4, 6, 8)
 DISPATCH_SEEDS = (0, 1, 2)
 DISPATCH_SELECT_COUNT = 2
+LARGE_HERD_SIZES = (12, 20, 30)
+OCEAN_LABELS = {
+    "simulated_annealing": "Ocean simulated annealing",
+    "path_integral_annealing": "Ocean path-integral (quantum) annealing",
+}
+PENALTY_LABELS = {"tight": "Tight", "qiskit_auto": "Qiskit automatic"}
 
 
 def _mean_std(values: list[float]) -> str:
@@ -149,6 +161,7 @@ def benchmark_dispatch() -> list[str]:
     for size in DISPATCH_HERD_SIZES:
         qaoa_hits, qaoa_ratios, qaoa_times = 0, [], []
         sa_hits, sa_ratios, sa_times = 0, [], []
+        ocean = {name: {"hits": 0, "ratios": [], "times": []} for name in OCEAN_SAMPLERS}
         for seed in DISPATCH_SEEDS:
             herd = _random_herd(size, seed)
             problem = build_dispatch_quadratic_program(herd, DISPATCH_SELECT_COUNT)
@@ -172,15 +185,80 @@ def benchmark_dispatch() -> list[str]:
             sa_hits += feasible and sorted(annealing.annealing_selected_device_ids) == sorted(
                 plan.exact_selected_device_ids
             )
+            for name in OCEAN_SAMPLERS:
+                result, elapsed = _timed(
+                    lambda: solve_dispatch_with_ocean(
+                        herd, DISPATCH_SELECT_COUNT, sampler_name=name, seed=seed
+                    )
+                )
+                ocean[name]["times"].append(elapsed)
+                ocean[name]["ratios"].append(
+                    result.objective / plan.exact_objective if result.feasible else 0.0
+                )
+                ocean[name]["hits"] += result.feasible and sorted(
+                    result.selected_device_ids
+                ) == sorted(plan.exact_selected_device_ids)
         runs = len(DISPATCH_SEEDS)
         lines.append(
             f"| {size} | QAOA (p=1, COBYLA) | {qaoa_hits}/{runs} "
             f"| {statistics.mean(qaoa_ratios):.3f} | {statistics.mean(qaoa_times):.3f} |"
         )
         lines.append(
-            f"| {size} | Simulated annealing | {sa_hits}/{runs} "
+            f"| {size} | Simulated annealing (NumPy) | {sa_hits}/{runs} "
             f"| {statistics.mean(sa_ratios):.3f} | {statistics.mean(sa_times):.3f} |"
         )
+        for name, stats in ocean.items():
+            lines.append(
+                f"| {size} | {OCEAN_LABELS[name]} | {stats['hits']}/{runs} "
+                f"| {statistics.mean(stats['ratios']):.3f} | {statistics.mean(stats['times']):.3f} |"
+            )
+    return lines
+
+
+def _exact_pair_optimum(herd: list[CollarNode]) -> tuple[float, set[str]]:
+    """Enumerate every pair of collars, which is exact for k=2 without 2^n states."""
+    problem = build_dispatch_quadratic_program(herd, DISPATCH_SELECT_COUNT)
+    best_value, best_pair = float("-inf"), set()
+    for i, j in combinations(range(len(herd)), 2):
+        state = [1 if index in (i, j) else 0 for index in range(len(herd))]
+        value = float(problem.objective.evaluate(state))
+        if value > best_value:
+            best_value, best_pair = value, {herd[i].device_id, herd[j].device_id}
+    return best_value, best_pair
+
+
+def benchmark_large_dispatch() -> list[str]:
+    """Run the Ocean samplers on herds too large for a statevector QAOA simulation."""
+    lines = [
+        "| Collars (variables) | Penalty | Method | Optimal runs | Mean ratio to optimum "
+        "| Mean penalty | Mean time (s) |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for size in LARGE_HERD_SIZES:
+        for mode, name in product(reversed(PENALTY_MODES), OCEAN_SAMPLERS):
+            hits, ratios, penalties, times = 0, [], [], []
+            for seed in DISPATCH_SEEDS:
+                herd = _random_herd(size, seed)
+                optimum, optimal_pair = _exact_pair_optimum(herd)
+                result, elapsed = _timed(
+                    lambda: solve_dispatch_with_ocean(
+                        herd,
+                        DISPATCH_SELECT_COUNT,
+                        sampler_name=name,
+                        penalty_mode=mode,
+                        seed=seed,
+                    )
+                )
+                times.append(elapsed)
+                penalties.append(result.penalty)
+                ratios.append(result.objective / optimum if result.feasible else 0.0)
+                hits += result.feasible and set(result.selected_device_ids) == optimal_pair
+            lines.append(
+                f"| {size} | {PENALTY_LABELS[mode]} | {OCEAN_LABELS[name]} "
+                f"| {hits}/{len(DISPATCH_SEEDS)} | {statistics.mean(ratios):.3f} "
+                f"| {statistics.mean(penalties):.2f} "
+                f"| {statistics.mean(times):.3f} |"
+            )
     return lines
 
 
@@ -213,6 +291,17 @@ def build_report() -> str:
         "exact diagonalization. Infeasible annealing results count as ratio 0.",
         "",
         *benchmark_dispatch(),
+        "",
+        "## Alert dispatch at larger scale: D-Wave Ocean samplers",
+        "",
+        "QAOA on a statevector simulator needs 2^n amplitudes, so larger herds use only the "
+        "Ocean samplers (50 reads, 1000 sweeps, the same inverse-temperature range for both). "
+        "With k=2 the optimum is exact by enumerating every pair. The capacity constraint is "
+        "a penalty: Qiskit's automatic value or the tight value from `tight_dispatch_penalty` "
+        "(highest risk + distance weight + 0.1). Path-integral rows with the automatic "
+        "penalty can change slightly between runs even with a fixed seed.",
+        "",
+        *benchmark_large_dispatch(),
         "",
     ]
     return "\n".join(sections)

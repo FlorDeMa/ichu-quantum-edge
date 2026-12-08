@@ -9,6 +9,15 @@ individually.
 
 ## [Unreleased]
 
+### Added
+
+- D-Wave Ocean solver for the alert dispatch QUBO: a dimod binary quadratic model sampled with
+  simulated annealing and path-integral (simulated quantum) annealing, a tight capacity penalty, and
+  a temperature schedule derived from the model. `GET /api/v1/quantum/dispatch-plan` and
+  `GET /api/v1/quantum/benchmark` return both results under `oceanAnnealing`.
+- The benchmark compares the Ocean samplers on herds of up to 30 collars with Qiskit's automatic
+  penalty and the tight penalty.
+
 ## [1.2.0] - 2026-12-07
 
 ### Added

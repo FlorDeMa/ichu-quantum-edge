@@ -8,10 +8,10 @@ Synthetic collar dataset, 3 classes, 4 features, seeds [0, 1, 2, 3, 4].
 
 | Samples per class | Train / test | Model | Test accuracy (mean ± std) | Fit time (s) |
 |---|---|---|---|---|
-| 20 | 45 / 15 | QSVC (ZZ, 4 qubits) | 0.800 ± 0.082 | 2.661 |
+| 20 | 45 / 15 | QSVC (ZZ, 4 qubits) | 0.800 ± 0.082 | 2.531 |
 | 20 | 45 / 15 | SVC (RBF) | 1.000 ± 0.000 | 0.001 |
-| 20 | 45 / 15 | Random Forest | 0.960 ± 0.060 | 0.035 |
-| 40 | 90 / 30 | QSVC (ZZ, 4 qubits) | 0.900 ± 0.067 | 11.095 |
+| 20 | 45 / 15 | Random Forest | 0.960 ± 0.060 | 0.033 |
+| 40 | 90 / 30 | QSVC (ZZ, 4 qubits) | 0.900 ± 0.067 | 10.546 |
 | 40 | 90 / 30 | SVC (RBF) | 0.993 ± 0.015 | 0.001 |
 | 40 | 90 / 30 | Random Forest | 0.980 ± 0.018 | 0.036 |
 
@@ -19,11 +19,11 @@ Synthetic collar dataset, 3 classes, 4 features, seeds [0, 1, 2, 3, 4].
 
 | Scenario | Exact energy | VQE energy | Absolute error | Stress score | VQE time (s) |
 |---|---|---|---|---|---|
-| Normal | -1.0694 | -1.0694 | < 1e-6 | 0.000 | 0.210 |
-| Possible estrus | -1.5555 | -1.5555 | < 1e-6 | 0.221 | 0.134 |
-| Fever | -2.9176 | -2.9176 | < 1e-6 | 0.840 | 0.162 |
-| Tachycardia | -2.6553 | -2.6097 | 4.55e-02 | 0.700 | 0.161 |
-| Combined stress | -3.9901 | -3.9901 | < 1e-6 | 1.000 | 0.171 |
+| Normal | -1.0694 | -1.0694 | < 1e-6 | 0.000 | 0.198 |
+| Possible estrus | -1.5555 | -1.5555 | < 1e-6 | 0.221 | 0.138 |
+| Fever | -2.9176 | -2.9176 | < 1e-6 | 0.840 | 0.143 |
+| Tachycardia | -2.6553 | -2.6097 | 4.55e-02 | 0.700 | 0.165 |
+| Combined stress | -3.9901 | -3.9901 | < 1e-6 | 1.000 | 0.163 |
 
 ## Alert dispatch QUBO: choose 2 collars
 
@@ -31,9 +31,34 @@ Random herds around one ranch, seeds [0, 1, 2]; the optimum comes from exact dia
 
 | Collars (qubits) | Method | Optimal runs | Mean ratio to optimum | Mean time (s) |
 |---|---|---|---|---|
-| 4 | QAOA (p=1, COBYLA) | 3/3 | 1.000 | 0.660 |
-| 4 | Simulated annealing | 3/3 | 1.000 | 0.008 |
-| 6 | QAOA (p=1, COBYLA) | 3/3 | 1.000 | 2.153 |
-| 6 | Simulated annealing | 3/3 | 1.000 | 0.010 |
-| 8 | QAOA (p=1, COBYLA) | 3/3 | 1.000 | 14.093 |
-| 8 | Simulated annealing | 3/3 | 1.000 | 0.014 |
+| 4 | QAOA (p=1, COBYLA) | 3/3 | 1.000 | 0.659 |
+| 4 | Simulated annealing (NumPy) | 3/3 | 1.000 | 0.007 |
+| 4 | Ocean simulated annealing | 3/3 | 1.000 | 0.015 |
+| 4 | Ocean path-integral (quantum) annealing | 3/3 | 1.000 | 0.055 |
+| 6 | QAOA (p=1, COBYLA) | 3/3 | 1.000 | 2.063 |
+| 6 | Simulated annealing (NumPy) | 3/3 | 1.000 | 0.010 |
+| 6 | Ocean simulated annealing | 2/3 | 0.990 | 0.016 |
+| 6 | Ocean path-integral (quantum) annealing | 3/3 | 1.000 | 0.095 |
+| 8 | QAOA (p=1, COBYLA) | 3/3 | 1.000 | 13.084 |
+| 8 | Simulated annealing (NumPy) | 3/3 | 1.000 | 0.013 |
+| 8 | Ocean simulated annealing | 3/3 | 1.000 | 0.018 |
+| 8 | Ocean path-integral (quantum) annealing | 3/3 | 1.000 | 0.149 |
+
+## Alert dispatch at larger scale: D-Wave Ocean samplers
+
+QAOA on a statevector simulator needs 2^n amplitudes, so larger herds use only the Ocean samplers (50 reads, 1000 sweeps, the same inverse-temperature range for both). With k=2 the optimum is exact by enumerating every pair. The capacity constraint is a penalty: Qiskit's automatic value or the tight value from `tight_dispatch_penalty` (highest risk + distance weight + 0.1). Path-integral rows with the automatic penalty can change slightly between runs even with a fixed seed.
+
+| Collars (variables) | Penalty | Method | Optimal runs | Mean ratio to optimum | Mean penalty | Mean time (s) |
+|---|---|---|---|---|---|---|
+| 12 | Qiskit automatic | Ocean simulated annealing | 1/3 | 0.967 | 16.12 | 0.021 |
+| 12 | Qiskit automatic | Ocean path-integral (quantum) annealing | 2/3 | 0.976 | 16.12 | 0.295 |
+| 12 | Tight | Ocean simulated annealing | 3/3 | 1.000 | 1.29 | 0.023 |
+| 12 | Tight | Ocean path-integral (quantum) annealing | 3/3 | 1.000 | 1.29 | 0.298 |
+| 20 | Qiskit automatic | Ocean simulated annealing | 1/3 | 0.973 | 35.69 | 0.030 |
+| 20 | Qiskit automatic | Ocean path-integral (quantum) annealing | 1/3 | 0.950 | 35.69 | 0.747 |
+| 20 | Tight | Ocean simulated annealing | 3/3 | 1.000 | 1.30 | 0.032 |
+| 20 | Tight | Ocean path-integral (quantum) annealing | 3/3 | 1.000 | 1.30 | 0.770 |
+| 30 | Qiskit automatic | Ocean simulated annealing | 0/3 | 0.943 | 70.22 | 0.046 |
+| 30 | Qiskit automatic | Ocean path-integral (quantum) annealing | 1/3 | 0.952 | 70.22 | 1.605 |
+| 30 | Tight | Ocean simulated annealing | 3/3 | 1.000 | 1.32 | 0.047 |
+| 30 | Tight | Ocean path-integral (quantum) annealing | 3/3 | 1.000 | 1.32 | 1.639 |
