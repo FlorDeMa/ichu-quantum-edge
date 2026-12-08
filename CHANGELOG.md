@@ -9,6 +9,8 @@ individually.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-07
+
 ### Added
 
 - `quantum` bounded context built with Qiskit and NumPy: a linear algebra toolkit and statevector
