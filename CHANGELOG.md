@@ -15,6 +15,11 @@ individually.
   simulator, a VQE stress score over a 2-qubit Ising Hamiltonian built from collar sensors, a quantum
   kernel SVM (QSVC) that classifies estrus and critical anomalies, and a QUBO alert dispatch solved with
   QAOA and compared with simulated annealing and an exact solver.
+- Quantum endpoints: `POST /api/v1/quantum/analyze-reading`, `GET /api/v1/quantum/health-analysis`,
+  `GET /api/v1/quantum/dispatch-plan` and `GET /api/v1/quantum/benchmark`.
+- `QUANTUM_ALERTS_ENABLED` (default `false`): incoming collar readings also go through the quantum
+  classifier, and possible estrus or critical anomalies raise local alerts for the Wokwi alert panel.
+- `--mode estrus` in the collar simulator.
 
 ## [1.0.0] - 2026-12-04
 
