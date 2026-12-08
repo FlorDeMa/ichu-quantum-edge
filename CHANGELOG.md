@@ -9,6 +9,8 @@ individually.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-07
+
 ### Added
 
 - Noise analysis with `qiskit-aer`: a depolarizing and readout noise model scaled by the two-qubit
