@@ -19,7 +19,7 @@ python -m unittest discover -s tests
 
 ## Project structure and code quality
 
-- One package per bounded context (`iam`, `monitoring`) with `domain`, `application`, `infrastructure`, `interfaces` and, when another context or system is involved, `integration` for anti-corruption layers. `shared` holds technical infrastructure only.
+- One package per bounded context (`iam`, `monitoring`, `quantum`) with `domain`, `application`, `infrastructure`, `interfaces` and, when another context or system is involved, `integration` for anti-corruption layers. `shared` holds technical infrastructure only.
 - The domain layer has no Flask, Peewee or HTTP imports; application services never import infrastructure; contexts talk to each other only through an anti-corruption layer.
 - Value ranges and invariants live in domain value objects; request models only check shape and types.
 - Follow PEP 8 with type hints. Docstrings and comments are in English and short (1–2 lines) and explain why, not what.
@@ -65,7 +65,7 @@ docs: clarify local setup
 Commit messages must also follow these rules:
 
 - Start the summary with a lowercase letter, and keep the header at most 72 characters.
-- Use only these scopes: `iam`, `monitoring`, `shared`, `config`.
+- Use only these scopes: `iam`, `monitoring`, `quantum`, `shared`, `config`.
 - Use `feat` only for new functionality, `docs` for documentation and diagram changes, and `chore` for changelog, version, or maintenance changes.
 - Do not use the default message of the GitHub web editor, such as `Update file.md`.
 
