@@ -9,6 +9,12 @@ individually.
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/run_quantum_benchmark.py` compares QSVC, VQE and QAOA with classical baselines over fixed
+  seeds and writes Markdown tables; results are in `docs/quantum-benchmark.md` and summarized in the
+  README.
+
 ## [1.1.0] - 2026-12-07
 
 ### Added
