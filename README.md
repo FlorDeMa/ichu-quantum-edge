@@ -923,12 +923,13 @@ This fork (`ichu-quantum-edge`) extends the original ICHU Edge Service (SmartFar
 | [`quantum/domain/vqe_health.py`](quantum/domain/vqe_health.py) | **VQE** (`StatevectorEstimator` + `RealAmplitudes` + `COBYLA`) vs `NumPyMinimumEigensolver` | Evaluates a 2-qubit Hermitian stress-coupling Ising Hamiltonian and computes a physiological stress score |
 | [`quantum/domain/qaoa_routing.py`](quantum/domain/qaoa_routing.py) | **QAOA** (`MinimumEigenOptimizer`) over QUBO (`QuadraticProgram`) | Prioritizes `k` high-risk collars and orders an inspection route using Haversine GPS (`NEO-6M`) distances |
 | [`quantum/domain/annealing_comparison.py`](quantum/domain/annealing_comparison.py) | **Simulated Annealing** over the exact QUBO | Benchmarks QAOA and exact solver against thermal/simulated annealing |
+| [`quantum/domain/ocean_annealing.py`](quantum/domain/ocean_annealing.py) | **D-Wave Ocean**: dimod `BinaryQuadraticModel`, `SimulatedAnnealingSampler` and `PathIntegralAnnealingSampler` (simulated quantum annealing) | Solves the same dispatch QUBO in the format D-Wave hardware consumes, with a tight constraint penalty |
 
 ### Quantum HTTP Endpoints
 
 - `POST /api/v1/quantum/analyze-reading` — Run live QML + VQE evaluation on one collar sensor payload.
 - `GET /api/v1/quantum/health-analysis?device_id=<uuid>&limit=10` — Analyze the latest stored readings in SQLite.
-- `GET /api/v1/quantum/dispatch-plan?k=2&include_demo_herd=true` — Run QAOA + Simulated Annealing vs exact optimization for herd dispatch.
+- `GET /api/v1/quantum/dispatch-plan?k=2&include_demo_herd=true` — Run QAOA, simulated annealing and the D-Wave Ocean samplers against the exact optimum for herd dispatch.
 - `GET /api/v1/quantum/benchmark` — Return a unified Quantum vs Classical benchmark summary.
 
 ### Live Wokwi Demo with Quantum Alerts
@@ -963,7 +964,8 @@ statevector simulator. The full report, with every scenario and the environment,
 | Estrus and anomaly classification (3 classes, 90 train / 30 test, 5 seeds) | QSVC, ZZ feature map, 4 qubits: **0.900 ± 0.067** accuracy, ~11 s fit | SVC (RBF): **0.993 ± 0.015**, ~1 ms fit; Random Forest: **0.980 ± 0.018** | Classical models win in accuracy and cost |
 | Same task, 45 train / 15 test | QSVC: **0.800 ± 0.082** | SVC (RBF): **1.000 ± 0.000**; Random Forest: **0.960 ± 0.060** | QSVC improves with more data but stays behind |
 | Collar stress Hamiltonian (2 qubits, 5 clinical scenarios) | VQE, `RealAmplitudes` (reps=2), COBYLA | Exact diagonalization (`np.linalg.eigh`) | Error below 1e-6 in 4 of 5 scenarios; 4.6e-2 in the tachycardia case (local minimum) |
-| Alert dispatch QUBO, choose 2 of 4, 6 or 8 collars (3 random herds each) | QAOA (p=1, COBYLA) | Simulated annealing and the exact optimum | Both reach the optimum in 9 of 9 runs; QAOA takes 0.7 s to 14 s, annealing about 0.01 s |
+| Alert dispatch QUBO, choose 2 of 4, 6 or 8 collars (3 random herds each) | QAOA (p=1, COBYLA) | Simulated annealing and the exact optimum | Both reach the optimum in 9 of 9 runs; QAOA takes 0.7 s to 13 s, annealing about 0.01 s |
+| Same QUBO with 12, 20 and 30 collars (3 random herds each) | D-Wave Ocean path-integral (simulated quantum) annealing | D-Wave Ocean simulated annealing | With Qiskit's automatic penalty both miss the optimum in most runs; with a tight penalty both find it in 9 of 9 runs |
 
 What these results mean:
 
@@ -978,8 +980,17 @@ What these results mean:
 - **QAOA scales poorly on a simulator.** Its runtime grows with 2^n, while annealing stays flat. At
   this size, sampling the final state already finds the optimum, so the comparison says little about
   QAOA on larger herds.
-- **Next steps:** add a noise model (`qiskit-aer`) and real annealing (D-Wave Ocean), and measure
-  larger herds and real collar data.
+- **For annealing, the QUBO formulation matters more than the sampler.** Qiskit's automatic penalty
+  for the capacity constraint grows with the herd (16 to 70), and that wall between valid selections
+  keeps both samplers from swapping collars. A tight penalty (1.3) lets both reach the optimum with
+  30 collars, and classical simulated annealing does it about 35 times faster than the path-integral
+  simulation. The samplers' default temperature schedule also ended too hot for this problem, so
+  `annealing_beta_range` derives it from the model.
+- **Ready for a D-Wave QPU.** `solve_dispatch_with_ocean` accepts any dimod sampler, so the same model
+  can be sent to `EmbeddingComposite(DWaveSampler())` from `dwave-system` with a Leap account. That
+  path has not been run here.
+- **Next steps:** add a noise model (`qiskit-aer`), measure on a real QPU, and test with real
+  collar data.
 
 Regenerate the tables with:
 
