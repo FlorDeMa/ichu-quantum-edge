@@ -10,6 +10,7 @@ from monitoring.domain.value_objects import AlertSeverity, AlertType
 from monitoring.infrastructure.repositories import TelemetryReadingRepository
 from quantum.domain.annealing_comparison import solve_dispatch_with_simulated_annealing
 from quantum.domain.linear_algebra import HADAMARD, PAULI_Z, QuantumStateSimulator, expectation_value, tensor_product
+from quantum.domain.ocean_annealing import OCEAN_SAMPLERS, solve_dispatch_with_ocean
 from quantum.domain.qaoa_routing import CollarNode, QaoaDispatchOptimizer
 from quantum.domain.qml_estrus import QuantumEstrusClassifier
 from quantum.domain.vqe_health import CollarSensorSample, VqeHealthEvaluator
@@ -138,7 +139,7 @@ class QuantumAnalyticsService:
         include_demo_herd: bool = True,
         distance_weight: float = 0.25,
     ) -> dict[str, Any]:
-        """Optimize field inspection dispatch using QAOA and compare with Simulated Annealing."""
+        """Optimize field inspection dispatch with QAOA and compare it with annealing samplers."""
         latest_per_device = self._readings.find_latest_per_device(limit=6)
         nodes: list[CollarNode] = []
         classifier = self._get_classifier()
@@ -184,6 +185,17 @@ class QuantumAnalyticsService:
             "herdNodes": [asdict(node) for node in nodes],
             "qaoa": asdict(qaoa_plan),
             "simulatedAnnealing": asdict(annealing_result),
+            "oceanAnnealing": [
+                asdict(
+                    solve_dispatch_with_ocean(
+                        nodes,
+                        select_count=effective_k,
+                        distance_weight=distance_weight,
+                        sampler_name=sampler_name,
+                    )
+                )
+                for sampler_name in OCEAN_SAMPLERS
+            ],
         }
 
     def run_full_benchmark(self) -> dict[str, Any]:
@@ -210,5 +222,6 @@ class QuantumAnalyticsService:
             "dispatchOptimization": {
                 "qaoa": dispatch_bench["qaoa"],
                 "simulatedAnnealing": dispatch_bench["simulatedAnnealing"],
+                "oceanAnnealing": dispatch_bench["oceanAnnealing"],
             },
         }
