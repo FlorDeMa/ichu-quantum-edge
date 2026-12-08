@@ -1,4 +1,4 @@
-"""Flask Blueprint exposing QML, VQE, QAOA, and Quantum vs Classical benchmark endpoints."""
+"""Flask Blueprint exposing QML, VQE, QAOA, noise, and Quantum vs Classical benchmark endpoints."""
 
 from flask import Blueprint, current_app, jsonify, request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -92,6 +92,20 @@ def dispatch_plan():
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
     return jsonify(plan), 200
+
+
+@quantum_api.route("/api/v1/quantum/noise-analysis", methods=["GET"])
+def noise_analysis():
+    """Compare noiseless and noisy VQE and QAOA for one two-qubit gate error rate."""
+    try:
+        two_qubit_error = float(request.args.get("two_qubit_error", 0.01))
+    except ValueError:
+        two_qubit_error = -1.0
+    if not 0.0 <= two_qubit_error <= 0.1:
+        return jsonify({"error": "two_qubit_error must be a number between 0 and 0.1"}), 400
+
+    report = current_app.extensions["quantum_analytics_service"].analyze_noise(two_qubit_error)
+    return jsonify(report), 200
 
 
 @quantum_api.route("/api/v1/quantum/benchmark", methods=["GET"])
