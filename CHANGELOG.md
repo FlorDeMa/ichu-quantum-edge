@@ -9,6 +9,8 @@ individually.
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-08
+
 ### Added
 
 - `scripts/start_quantum_demo.ps1` starts a demo edge with its own database and quantum alerts,
