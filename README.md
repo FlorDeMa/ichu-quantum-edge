@@ -957,6 +957,30 @@ $env:DEVICE_API_KEY = "development-device-key"
 
 Or connect your Wokwi for VS Code collar and alert panel to `http://host.wokwi.internal:5000`.
 
+### Guided Demo for a Recording
+
+Two scripts prepare a repeatable demo with the existing Wokwi firmware, which does not need to be
+rebuilt:
+
+1. [`scripts/start_quantum_demo.ps1`](scripts/start_quantum_demo.ps1) starts the edge with its own
+   database (`var/quantum-demo.db`) and quantum alerts on, registers the devices listed in a
+   private tab-separated file (`device_id`, `api_key`, `label`), optionally opens an ngrok tunnel
+   for firmware built against a public URL, and warms up the quantum classifier.
+2. [`scripts/demo_quantum_tour.py`](scripts/demo_quantum_tour.py) walks through eight scenes in the
+   terminal: a simulated collar sends normal, estrus and fever readings, the alerts the Wokwi panel
+   polls are listed, and the QML, VQE, dispatch and noise endpoints are shown. `--pause` waits for
+   Enter between scenes; the readings are seeded, so every run shows the same values.
+
+```powershell
+.\scripts\start_quantum_demo.ps1 -DevicesFile C:\path\to\demo-devices.local.tsv -ResetDatabase
+$env:DEVICE_API_KEY = "<key of the simulated collar>"
+.\.venv\Scripts\python scripts\demo_quantum_tour.py --pause
+```
+
+Keep the devices file outside the repository: it holds device keys. With the current 0.55
+confidence threshold, about 80% of simulated estrus readings raise an alert and about 7% of normal
+readings raise a false one.
+
 ### Math Walkthrough Notebook
 
 [`notebooks/quantum_math_walkthrough.ipynb`](notebooks/quantum_math_walkthrough.ipynb) explains the
