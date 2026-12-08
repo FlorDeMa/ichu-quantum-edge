@@ -1,9 +1,13 @@
-"""Unit tests for the Quantum bounded context."""
+"""Unit and API integration tests for the Quantum bounded context."""
 
+import os
+import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
+from app import create_app
 from quantum.domain.annealing_comparison import solve_dispatch_with_simulated_annealing
 from quantum.domain.linear_algebra import (
     HADAMARD,
@@ -19,6 +23,10 @@ from quantum.domain.linear_algebra import (
 from quantum.domain.qaoa_routing import CollarNode, QaoaDispatchOptimizer
 from quantum.domain.qml_estrus import QuantumEstrusClassifier
 from quantum.domain.vqe_health import CollarSensorSample, VqeHealthEvaluator
+
+DEVICE_KEY = "quantum-test-key"
+COLLAR_ID = "9d4a5f3b-3a6e-4f84-8daa-4e5f6a7b8c93"
+PANEL_ID = "bf6c7b5d-5c8a-4ba6-8fcc-6a7b8c9daeb5"
 
 
 class QuantumLinearAlgebraTestCase(unittest.TestCase):
@@ -118,3 +126,83 @@ class QaoaAndAnnealingTestCase(unittest.TestCase):
         self.assertGreaterEqual(qaoa_plan.approximation_ratio, 0.80)
         self.assertEqual(len(qaoa_plan.ordered_route), 2)
         self.assertEqual(len(annealing.annealing_selected_device_ids), 2)
+
+
+class QuantumApiTestCase(unittest.TestCase):
+    def test_quantum_endpoints_and_wokwi_quantum_alert_integration(self):
+        with tempfile.TemporaryDirectory(prefix="ichu-quantum-test-", ignore_cleanup_errors=True) as tmpdir:
+            env = {
+                "APP_ENV": "development",
+                "DATABASE_PATH": os.path.join(tmpdir, "quantum.db"),
+                "SEED_DEVELOPMENT_DATA": "true",
+                "DEVELOPMENT_DEVICE_API_KEY": DEVICE_KEY,
+                "CLOUD_API_BASE_URL": "",
+                "QUANTUM_ALERTS_ENABLED": "true",
+            }
+            with patch.dict(os.environ, env, clear=False):
+                app = create_app()
+                app.testing = True
+                client = app.test_client()
+
+                # 1. Direct quantum analysis endpoint
+                sample_resp = client.post(
+                    "/api/v1/quantum/analyze-reading",
+                    json={
+                        "body_temperature": 39.3,
+                        "activity_index": 84.0,
+                        "heart_rate": 84.0,
+                        "methane_index": 20.0,
+                    },
+                )
+                self.assertEqual(sample_resp.status_code, 200)
+                self.assertEqual(sample_resp.json["qml"]["label"], "possible_estrus")
+                self.assertTrue(sample_resp.json["vqe"]["is_hermitian"])
+
+                # 2. Wokwi-compatible telemetry POST triggers QML alert without cloud rules
+                telemetry_resp = client.post(
+                    "/api/v1/monitoring/telemetry-readings",
+                    json={
+                        "device_id": COLLAR_ID,
+                        "event_id": "wokwi-estrus-0001",
+                        "recorded_at": "2026-12-05T15:00:00Z",
+                        "body_temperature": 39.3,
+                        "activity_index": 84.0,
+                        "heart_rate": 84.0,
+                        "methane_index": 20.0,
+                        "position": {"latitude": -16.5, "longitude": -68.1, "accuracy_meters": 4.0},
+                    },
+                    headers={"X-API-Key": DEVICE_KEY},
+                )
+                self.assertEqual(telemetry_resp.status_code, 201)
+                self.assertEqual(len(telemetry_resp.json["alerts"]), 1)
+                self.assertEqual(telemetry_resp.json["alerts"][0]["type"], "Activity")
+                self.assertEqual(telemetry_resp.json["alerts"][0]["severity"], "Warning")
+
+                # 3. Alert panel polling endpoint sees the quantum-raised alert
+                alerts_resp = client.get(
+                    f"/api/v1/monitoring/alerts?device_id={PANEL_ID}&limit=5",
+                    headers={"X-API-Key": DEVICE_KEY},
+                )
+                self.assertEqual(alerts_resp.status_code, 200)
+                self.assertEqual(len(alerts_resp.json["alerts"]), 1)
+
+                # 4. Health analysis over SQLite telemetry
+                health_resp = client.get(f"/api/v1/quantum/health-analysis?device_id={COLLAR_ID}")
+                self.assertEqual(health_resp.status_code, 200)
+                self.assertEqual(health_resp.json["readingsAnalyzed"], 1)
+
+                # 5. QAOA + Simulated Annealing dispatch plan
+                dispatch_resp = client.get("/api/v1/quantum/dispatch-plan?k=2")
+                self.assertEqual(dispatch_resp.status_code, 200)
+                self.assertEqual(len(dispatch_resp.json["qaoa"]["selected_device_ids"]), 2)
+
+                # 6. Full benchmark summary
+                bench_resp = client.get("/api/v1/quantum/benchmark")
+                self.assertEqual(bench_resp.status_code, 200)
+                self.assertIn("qml", bench_resp.json)
+                self.assertIn("vqeStressTest", bench_resp.json)
+                self.assertIn("dispatchOptimization", bench_resp.json)
+
+
+if __name__ == "__main__":
+    unittest.main()

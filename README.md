@@ -908,6 +908,49 @@ Environment configuration defaults:
 - [`.env.production`](.env.production): production defaults without secrets; provide
   real secrets externally
 
+## Quantum Computing & Wokwi Hybrid Extension
+
+This fork (`ichu-quantum-edge`) extends the original ICHU Edge Service (SmartFarm) with a dedicated **`quantum` bounded context** built with **Qiskit** and **NumPy**, while preserving 100% compatibility with the Wokwi ESP32-S3 Cattle Band collar and ESP32 Alert Panel firmwares.
+
+### Implemented Quantum Modules (`quantum/`)
+
+| Module | Technique | Purpose in ICHU |
+|---|---|---|
+| [`quantum/domain/linear_algebra.py`](quantum/domain/linear_algebra.py) | NumPy statevector simulator, unitary/Hermitian checks, `np.kron`, `np.linalg.eigh` | Verifies multi-qubit Hilbert space math and exact ground-state eigenvalues from scratch |
+| [`quantum/domain/qml_estrus.py`](quantum/domain/qml_estrus.py) | **QML** (`QSVC` + `FidelityQuantumKernel` + `ZZFeatureMap`) vs `SVC` & `RandomForest` | Classifies 4 collar sensors (`body_temperature`, `activity_index`, `heart_rate`, `methane_index`) into `normal`, `possible_estrus` (US-18), or `critical_anomaly` |
+| [`quantum/domain/vqe_health.py`](quantum/domain/vqe_health.py) | **VQE** (`StatevectorEstimator` + `RealAmplitudes` + `COBYLA`) vs `NumPyMinimumEigensolver` | Evaluates a 2-qubit Hermitian stress-coupling Ising Hamiltonian and computes a physiological stress score |
+| [`quantum/domain/qaoa_routing.py`](quantum/domain/qaoa_routing.py) | **QAOA** (`MinimumEigenOptimizer`) over QUBO (`QuadraticProgram`) | Prioritizes `k` high-risk collars and orders an inspection route using Haversine GPS (`NEO-6M`) distances |
+| [`quantum/domain/annealing_comparison.py`](quantum/domain/annealing_comparison.py) | **Simulated Annealing** over the exact QUBO | Benchmarks QAOA and exact solver against thermal/simulated annealing |
+
+### Quantum HTTP Endpoints
+
+- `POST /api/v1/quantum/analyze-reading` — Run live QML + VQE evaluation on one collar sensor payload.
+- `GET /api/v1/quantum/health-analysis?device_id=<uuid>&limit=10` — Analyze the latest stored readings in SQLite.
+- `GET /api/v1/quantum/dispatch-plan?k=2&include_demo_herd=true` — Run QAOA + Simulated Annealing vs exact optimization for herd dispatch.
+- `GET /api/v1/quantum/benchmark` — Return a unified Quantum vs Classical benchmark summary.
+
+### Live Wokwi Demo with Quantum Alerts
+
+Set `QUANTUM_ALERTS_ENABLED=true` so incoming Wokwi collar readings (`POST /api/v1/monitoring/telemetry-readings`) also trigger QML estrus/anomaly alerts (`GET /api/v1/monitoring/alerts`) on the Wokwi Alert Panel even without cloud rules:
+
+```powershell
+$env:APP_ENV = "development"
+$env:SEED_DEVELOPMENT_DATA = "true"
+$env:DEVELOPMENT_DEVICE_API_KEY = "development-device-key"
+$env:QUANTUM_ALERTS_ENABLED = "true"
+.\.venv\Scripts\python app.py
+```
+
+In a second terminal, test without hardware using the collar simulator (including the new `--mode estrus` mode):
+
+```powershell
+$env:DEVICE_API_KEY = "development-device-key"
+.\.venv\Scripts\python scripts\simulate_collar.py --mode estrus
+```
+
+Or connect your Wokwi for VS Code collar and alert panel to `http://host.wokwi.internal:5000`.
+
 ## License
 
 This project is proprietary. See [`LICENSE.md`](LICENSE.md) for details.
+Base edge gateway architecture derived from SmartFarm's `ichu-edge-service`.

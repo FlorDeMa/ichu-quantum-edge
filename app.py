@@ -33,6 +33,8 @@ from monitoring.integration.cloud_anti_corruption_layer import (
 from monitoring.integration.iam_anti_corruption_layer import IamAntiCorruptionLayer
 from monitoring.interfaces.commands import synchronize_command
 from monitoring.interfaces.services import monitoring_api
+from quantum.application.services import QuantumAnalyticsService
+from quantum.interfaces.services import quantum_api
 from shared.infrastructure.database import configure_database, db, init_db
 from shared.interfaces.status import status_api
 
@@ -58,6 +60,7 @@ def create_app() -> Flask:
     app.register_blueprint(status_api)
     app.register_blueprint(iam_api)
     app.register_blueprint(monitoring_api)
+    app.register_blueprint(quantum_api)
     app.cli.add_command(synchronize_command)
     app.cli.add_command(register_device_command)
 
@@ -71,6 +74,8 @@ def create_app() -> Flask:
 
     app.extensions["iam_authentication_service"] = iam_service
     app.extensions["iam_anti_corruption_layer"] = iam_acl
+    quantum_service = QuantumAnalyticsService(reading_repository)
+    app.extensions["quantum_analytics_service"] = quantum_service
     app.extensions["telemetry_ingestion_service"] = TelemetryIngestionService(
         iam_acl,
         reading_repository,
@@ -79,6 +84,11 @@ def create_app() -> Flask:
         assignment_repository,
         RuleEvaluator(),
         timedelta(minutes=settings["ALERT_DEDUPLICATION_MINUTES"]),
+        quantum_violation_evaluator=(
+            quantum_service.evaluate_reading_violations
+            if settings["QUANTUM_ALERTS_ENABLED"]
+            else None
+        ),
     )
     app.extensions["water_reading_ingestion_service"] = WaterReadingIngestionService(
         iam_acl, water_reading_repository

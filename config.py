@@ -24,6 +24,7 @@ class AppConfig(TypedDict):
     SYNC_BATCH_SIZE: int
     SYNC_INTERVAL_SECONDS: int
     CLOUD_TIMEOUT_SECONDS: int
+    QUANTUM_ALERTS_ENABLED: bool
 
 
 def _as_bool(name: str, value: str) -> bool:
@@ -152,6 +153,9 @@ def load_config(project_root: Path) -> AppConfig:
         ),
         "CLOUD_TIMEOUT_SECONDS": _as_int(
             "CLOUD_TIMEOUT_SECONDS", _required(values, "CLOUD_TIMEOUT_SECONDS"), 1, 60
+        ),
+        "QUANTUM_ALERTS_ENABLED": _as_bool(
+            "QUANTUM_ALERTS_ENABLED", values.get("QUANTUM_ALERTS_ENABLED", "false")
         ),
     }
 

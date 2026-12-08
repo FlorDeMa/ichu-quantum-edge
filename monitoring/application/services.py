@@ -22,7 +22,7 @@ from monitoring.domain.repositories import (
     TelemetryReadingRepository,
     WaterReadingRepository,
 )
-from monitoring.domain.services import RuleEvaluator
+from monitoring.domain.services import RuleEvaluator, RuleViolation
 from monitoring.domain.value_objects import DeviceAssignment, GeoPosition, SyncStatus
 from monitoring.integration.iam_anti_corruption_layer import IamAntiCorruptionLayer
 
@@ -157,6 +157,7 @@ class TelemetryIngestionService:
         evaluator: RuleEvaluator,
         deduplication_window: timedelta,
         clock: Callable[[], datetime] = _utc_now,
+        quantum_violation_evaluator: Callable[[TelemetryReading], list[RuleViolation]] | None = None,
     ):
         """Initialize the service with its context integration and collaborators."""
         self._iam = iam_anti_corruption_layer
@@ -167,6 +168,7 @@ class TelemetryIngestionService:
         self._evaluator = evaluator
         self._deduplication_window = deduplication_window
         self._clock = clock
+        self._quantum_evaluator = quantum_violation_evaluator
 
     def ingest(
         self,
@@ -205,6 +207,10 @@ class TelemetryIngestionService:
         rules = self._rules.get()
         assignment = self._assignments.find(submitting_device.device_id)
         violations = self._evaluator.evaluate(saved.reading, assignment, rules)
+        if self._quantum_evaluator is not None:
+            violations = self._merge_violations(
+                violations, self._quantum_evaluator(saved.reading)
+            )
         now = self._clock()
         since = now - self._deduplication_window
         raised: list[MonitoringAlert] = []
@@ -230,6 +236,20 @@ class TelemetryIngestionService:
                 "Raised %s alert for device %s", alert.type.value, alert.device_id
             )
         return IngestionResult(saved.reading, True, raised)
+
+    @staticmethod
+    def _merge_violations(
+        rule_violations: list[RuleViolation], quantum_violations: list[RuleViolation]
+    ) -> list[RuleViolation]:
+        """Combine rule-based and quantum-inferred violations, keeping highest urgency per type."""
+        by_type = {violation.type: violation for violation in rule_violations}
+        for violation in quantum_violations:
+            existing = by_type.get(violation.type)
+            if existing is None or violation.severity.urgency > existing.severity.urgency:
+                by_type[violation.type] = violation
+        merged = list(by_type.values())
+        merged.sort(key=lambda violation: violation.severity.urgency, reverse=True)
+        return merged
 
 
 class WaterReadingIngestionService:
