@@ -9,6 +9,8 @@ individually.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-08
+
 ### Added
 
 - `quantum/domain/scalability.py`: dispatch instances built with NumPy for herds of up to 1000
