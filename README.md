@@ -924,12 +924,14 @@ This fork (`ichu-quantum-edge`) extends the original ICHU Edge Service (SmartFar
 | [`quantum/domain/qaoa_routing.py`](quantum/domain/qaoa_routing.py) | **QAOA** (`MinimumEigenOptimizer`) over QUBO (`QuadraticProgram`) | Prioritizes `k` high-risk collars and orders an inspection route using Haversine GPS (`NEO-6M`) distances |
 | [`quantum/domain/annealing_comparison.py`](quantum/domain/annealing_comparison.py) | **Simulated Annealing** over the exact QUBO | Benchmarks QAOA and exact solver against thermal/simulated annealing |
 | [`quantum/domain/ocean_annealing.py`](quantum/domain/ocean_annealing.py) | **D-Wave Ocean**: dimod `BinaryQuadraticModel`, `SimulatedAnnealingSampler` and `PathIntegralAnnealingSampler` (simulated quantum annealing) | Solves the same dispatch QUBO in the format D-Wave hardware consumes, with a tight constraint penalty |
+| [`quantum/domain/noise.py`](quantum/domain/noise.py) | **Noise and error mitigation**: `qiskit-aer` depolarizing and readout noise model, Aer `EstimatorV2`/`SamplerV2`, zero-noise extrapolation by global gate folding | Measures how hardware-like noise degrades VQE and QAOA, and how much ZNE recovers |
 
 ### Quantum HTTP Endpoints
 
 - `POST /api/v1/quantum/analyze-reading` — Run live QML + VQE evaluation on one collar sensor payload.
 - `GET /api/v1/quantum/health-analysis?device_id=<uuid>&limit=10` — Analyze the latest stored readings in SQLite.
 - `GET /api/v1/quantum/dispatch-plan?k=2&include_demo_herd=true` — Run QAOA, simulated annealing and the D-Wave Ocean samplers against the exact optimum for herd dispatch.
+- `GET /api/v1/quantum/noise-analysis?two_qubit_error=0.01` — Run VQE (with zero-noise extrapolation) and QAOA under a hardware-like noise model.
 - `GET /api/v1/quantum/benchmark` — Return a unified Quantum vs Classical benchmark summary.
 
 ### Live Wokwi Demo with Quantum Alerts
@@ -966,6 +968,8 @@ statevector simulator. The full report, with every scenario and the environment,
 | Collar stress Hamiltonian (2 qubits, 5 clinical scenarios) | VQE, `RealAmplitudes` (reps=2), COBYLA | Exact diagonalization (`np.linalg.eigh`) | Error below 1e-6 in 4 of 5 scenarios; 4.6e-2 in the tachycardia case (local minimum) |
 | Alert dispatch QUBO, choose 2 of 4, 6 or 8 collars (3 random herds each) | QAOA (p=1, COBYLA) | Simulated annealing and the exact optimum | Both reach the optimum in 9 of 9 runs; QAOA takes 0.7 s to 13 s, annealing about 0.01 s |
 | Same QUBO with 12, 20 and 30 collars (3 random herds each) | D-Wave Ocean path-integral (simulated quantum) annealing | D-Wave Ocean simulated annealing | With Qiskit's automatic penalty both miss the optimum in most runs; with a tight penalty both find it in 9 of 9 runs |
+| VQE under depolarizing and readout noise (two-qubit error 0.1% to 5%) | Zero-noise extrapolation (gate folding 1x, 3x, 5x) | Unmitigated noisy VQE | ZNE cuts the energy error by 58% to 85%; at 1% error, from 0.067 to 0.014 |
+| QAOA dispatch under the same noise (4 and 6 collars) | Probability that one shot returns the optimum | Random guess (1/2^n) | Without noise 2.0x (4 collars) and 1.5x (6 collars) a random guess; at 1% error with 6 collars, equal to a random guess |
 
 What these results mean:
 
@@ -989,8 +993,17 @@ What these results mean:
 - **Ready for a D-Wave QPU.** `solve_dispatch_with_ocean` accepts any dimod sampler, so the same model
   can be sent to `EmbeddingComposite(DWaveSampler())` from `dwave-system` with a Leap account. That
   path has not been run here.
-- **Next steps:** add a noise model (`qiskit-aer`), measure on a real QPU, and test with real
-  collar data.
+- **Error mitigation works where the circuit is shallow.** The VQE circuit has 2 CX gates, so
+  zero-noise extrapolation recovers most of the noise-free energy up to 2% two-qubit error. Its gain
+  shrinks at 5%, where the linear fit no longer describes the decay.
+- **QAOA at p=1 barely concentrates on the answer.** Without noise, one shot returns the optimal
+  dispatch only 2.0x (4 collars) and 1.5x (6 collars) as often as a random guess. With 30 CX gates
+  and 1% error the advantage is gone. `MinimumEigenOptimizer` still reports the optimum because it
+  keeps the best of 4096 shots, which on 6 qubits is close to trying every answer.
+- **Reproducibility needs explicit seeds.** `qiskit-algorithms` draws the optimizer's initial point
+  from a global generator, so the noisy runs pass an explicit initial point and transpiler seed.
+- **Next steps:** run on a real QPU (IBM Quantum or D-Wave Leap), deepen QAOA (p>1, warm starts),
+  and test with real collar data.
 
 Regenerate the tables with:
 

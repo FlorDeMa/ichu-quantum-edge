@@ -10,6 +10,7 @@ from monitoring.domain.value_objects import AlertSeverity, AlertType
 from monitoring.infrastructure.repositories import TelemetryReadingRepository
 from quantum.domain.annealing_comparison import solve_dispatch_with_simulated_annealing
 from quantum.domain.linear_algebra import HADAMARD, PAULI_Z, QuantumStateSimulator, expectation_value, tensor_product
+from quantum.domain.noise import evaluate_qaoa_under_noise, evaluate_vqe_under_noise
 from quantum.domain.ocean_annealing import OCEAN_SAMPLERS, solve_dispatch_with_ocean
 from quantum.domain.qaoa_routing import CollarNode, QaoaDispatchOptimizer
 from quantum.domain.qml_estrus import QuantumEstrusClassifier
@@ -196,6 +197,17 @@ class QuantumAnalyticsService:
                 )
                 for sampler_name in OCEAN_SAMPLERS
             ],
+        }
+
+    def analyze_noise(self, two_qubit_error: float) -> dict[str, Any]:
+        """Run VQE (with zero-noise extrapolation) and QAOA under a hardware-like noise model."""
+        stress_sample = CollarSensorSample(
+            body_temperature=40.3, activity_index=85.0, heart_rate=108.0, methane_index=75.0
+        )
+        return {
+            "twoQubitError": two_qubit_error,
+            "vqe": asdict(evaluate_vqe_under_noise(stress_sample, two_qubit_error)),
+            "qaoa": asdict(evaluate_qaoa_under_noise(list(_DEMO_HERD_NODES), two_qubit_error)),
         }
 
     def run_full_benchmark(self) -> dict[str, Any]:
