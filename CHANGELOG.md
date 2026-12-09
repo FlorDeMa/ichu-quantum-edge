@@ -9,6 +9,8 @@ individually.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-09
+
 ### Added
 
 - `quantum/domain/hardware.py` and `scripts/run_ibm_hardware.py`: kernel fidelity, QAOA dispatch and
