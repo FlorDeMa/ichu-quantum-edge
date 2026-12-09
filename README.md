@@ -918,6 +918,13 @@ Environment configuration defaults:
 
 This fork (`ichu-quantum-edge`) extends the original ICHU Edge Service (SmartFarm) with a dedicated **`quantum` bounded context** built with **Qiskit** and **NumPy**, while preserving 100% compatibility with the Wokwi ESP32-S3 Cattle Band collar and ESP32 Alert Panel firmwares.
 
+![From the Wokwi collar to the alert panel, through the edge and its quantum context](docs/img/architecture.png)
+
+![A collar reading crosses 40 °C and the edge raises a critical temperature alert](docs/img/edge-alerts-demo.png)
+
+*Stills from the project's promotional video; the second one is an animated recreation of the live
+Wokwi demo.*
+
 ### Implemented Quantum Modules (`quantum/`)
 
 | Module | Technique | Purpose in ICHU |
@@ -930,6 +937,7 @@ This fork (`ichu-quantum-edge`) extends the original ICHU Edge Service (SmartFar
 | [`quantum/domain/ocean_annealing.py`](quantum/domain/ocean_annealing.py) | **D-Wave Ocean**: dimod `BinaryQuadraticModel`, `SimulatedAnnealingSampler` and `PathIntegralAnnealingSampler` (simulated quantum annealing) | Solves the same dispatch QUBO in the format D-Wave hardware consumes, with a tight constraint penalty |
 | [`quantum/domain/noise.py`](quantum/domain/noise.py) | **Noise and error mitigation**: `qiskit-aer` depolarizing and readout noise model, Aer `EstimatorV2`/`SamplerV2`, zero-noise extrapolation by global gate folding | Measures how hardware-like noise degrades VQE and QAOA, and how much ZNE recovers |
 | [`quantum/domain/scalability.py`](quantum/domain/scalability.py) | **Scaling study**: NumPy-built dispatch QUBO up to 1000 collars, Ocean tabu / SA / path-integral samplers, greedy local search, exact HiGHS MILP; ZZ kernel concentration from 2 to 16 qubits | Tests where, if anywhere, the quantum approaches could pay off on a large ranch |
+| [`quantum/domain/hardware.py`](quantum/domain/hardware.py) | **Real hardware**: kernel fidelity circuits, a QAOA dispatch circuit and a VQE energy with gate folding, run through `qiskit-ibm-runtime` | Measures the same modules on an IBM QPU instead of a simulator |
 
 ### Quantum HTTP Endpoints
 
@@ -1073,6 +1081,10 @@ solver found, averaged over 3 random herds.
 | Ocean simulated annealing | 8.1 % | 21.1 % | 3 to 4 s |
 | Exact MILP (HiGHS, 30 s limit) | 46.1 % | 56.3 % | 30 s, no proof |
 
+![Gap to the best answer by herd size for each dispatch solver](docs/img/dispatch-scaling.png)
+
+![Variance of the kernel entries by number of qubits](docs/img/kernel-concentration.png)
+
 What the scaling study shows:
 
 - **The dispatch problem gets hard, but a classical heuristic still solves it.** The exact MILP
@@ -1105,6 +1117,41 @@ Regenerate the scaling tables (about 12 minutes) with:
 ```powershell
 .\.venv\Scripts\python scripts\run_scalability_benchmark.py --output docs\quantum-scalability.md
 ```
+
+and redraw the figures in `docs/img` from the reports with
+`.\.venv\Scripts\python scripts\make_doc_figures.py`.
+
+### Running on IBM Quantum hardware
+
+[`scripts/run_ibm_hardware.py`](scripts/run_ibm_hardware.py) sends three small experiments from
+[`quantum/domain/hardware.py`](quantum/domain/hardware.py) to a real IBM QPU, about one to two
+minutes of QPU time on the free Open Plan:
+
+- **Kernel fidelity** of the QSVC's ZZ feature map for 2, 4 and 8 qubits, on pairs of close and
+  independent readings, measured as P(all zeros) after U(x) U(y)^†.
+- **QAOA dispatch** for 4 collars: how often the device samples the optimal dispatch.
+- **VQE energy** of the fever scenario, raw, with this project's zero-noise extrapolation (gate
+  folding 1x, 3x, 5x with barriers so the transpiler keeps the folds) and with IBM's built-in ZNE.
+
+Each run also simulates the same circuits with the device's calibrated noise, so the report shows
+noiseless, simulated-noise and hardware values side by side.
+
+```powershell
+.\.venv\Scripts\python -m pip install -r requirements-hardware.txt
+.\.venv\Scripts\python scripts\save_ibm_account.py
+.\.venv\Scripts\python scripts\run_ibm_hardware.py --fake
+.\.venv\Scripts\python scripts\run_ibm_hardware.py
+```
+
+`save_ibm_account.py` reads the API key from a hidden prompt and stores it in `~/.qiskit`, outside
+the repository. `--fake` rehearses everything locally on a fake 156-qubit device (`fake_fez`) for
+free. A real run prints the circuits and asks before it submits anything. The report goes to
+`docs/quantum-hardware.md`, and the raw counts and job ids to `var/`.
+
+The rehearsal already shows what to expect: with 8 qubits, routing on the device turns the kernel
+circuit into 177 two-qubit gates, and the kernel of close readings drops from 0.37 to 0.18.
+
+![Kernel values, exact and on a fake IBM device](docs/img/hardware-kernel-rehearsal.png)
 
 ## License
 

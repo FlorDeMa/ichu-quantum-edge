@@ -9,6 +9,16 @@ individually.
 
 ## [Unreleased]
 
+### Added
+
+- `quantum/domain/hardware.py` and `scripts/run_ibm_hardware.py`: kernel fidelity, QAOA dispatch and
+  VQE energy (raw, with gate-folding ZNE and with IBM's built-in ZNE) on an IBM Quantum QPU, next to a
+  simulation with the device's calibrated noise; `--fake` rehearses the run locally for free.
+- `scripts/save_ibm_account.py` stores the IBM API key from a hidden prompt, outside the repository;
+  `requirements-hardware.txt` adds `qiskit-ibm-runtime`.
+- `scripts/make_doc_figures.py` draws the figures in `docs/img` from the generated reports; the README
+  now shows them with stills of the architecture and the alert demo.
+
 ## [1.7.0] - 2026-12-08
 
 ### Added
