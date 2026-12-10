@@ -99,7 +99,7 @@ def run_sampler(backend, circuits, shots: int):
     sampler = runtime.SamplerV2(mode=backend)
     sampler.options.default_shots = shots
     job = sampler.run(circuits)
-    print(f"Sampler job {job.job_id()} submitted; waiting for the queue...")
+    print(f"Sampler job {job.job_id()} running locally...")
     result = job.result()
     return job, [pub.data.meas.get_counts() for pub in result]
 
@@ -117,16 +117,23 @@ def simulate_device_noise(backend, circuits, shots: int):
         return None
 
 
-def run_estimators(backend, plan, precision: float, ibm_zne: bool):
+def submit_sampler(backend, circuits, shots: int):
+    """Queue the Sampler job and return it without waiting."""
+    sampler = _runtime().SamplerV2(mode=backend)
+    sampler.options.default_shots = shots
+    job = sampler.run(circuits)
+    print(f"Sampler job {job.job_id()} submitted")
+    return job
+
+
+def submit_estimators(backend, plan, precision: float, ibm_zne: bool) -> dict:
+    """Queue the folded-circuit Estimator job and, optionally, IBM's built-in ZNE job."""
     runtime = _runtime()
     estimator = runtime.EstimatorV2(mode=backend)
     estimator.options.resilience_level = 0
     estimator.options.default_precision = precision
-    job = estimator.run(list(zip(plan["folded"], plan["observables"])))
-    print(f"Estimator job {job.job_id()} submitted (raw and folded circuits)...")
-    folded_values = [float(pub.data.evs) for pub in job.result()]
-    jobs = [job]
-    ibm_value = None
+    jobs = {"folded": estimator.run(list(zip(plan["folded"], plan["observables"])))}
+    print(f"Estimator job {jobs['folded'].job_id()} submitted (raw and folded circuits)")
     if ibm_zne:
         estimator = runtime.EstimatorV2(mode=backend)
         estimator.options.resilience_level = 0
@@ -134,11 +141,83 @@ def run_estimators(backend, plan, precision: float, ibm_zne: bool):
         estimator.options.resilience.zne_mitigation = True
         estimator.options.resilience.zne.noise_factors = ZNE_SCALE_FACTORS
         estimator.options.resilience.zne.extrapolator = "linear"
-        job = estimator.run([(plan["vqe_isa"], plan["observables"][0])])
-        print(f"Estimator job {job.job_id()} submitted (IBM built-in ZNE)...")
-        ibm_value = float(job.result()[0].data.evs)
-        jobs.append(job)
-    return jobs, folded_values, ibm_value
+        jobs["ibm_zne"] = estimator.run([(plan["vqe_isa"], plan["observables"][0])])
+        print(f"Estimator job {jobs['ibm_zne'].job_id()} submitted (IBM built-in ZNE)")
+    return jobs
+
+
+def save_job_ids(backend, shots: int, sampler_job, estimator_jobs: dict) -> Path:
+    """Record the job ids so the results can be collected later, from any terminal."""
+    path = ROOT / "var" / f"ibm-jobs-{sampler_job.job_id()}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({
+        "backend": backend.name, "shots": shots, "sampler": sampler_job.job_id(),
+        "estimator": {kind: job.job_id() for kind, job in estimator_jobs.items()},
+    }, indent=2), encoding="utf-8")
+    return path
+
+
+def _circuits_of(job, fallback):
+    """The circuits a job really ran, so the report matches them even if calibration changed."""
+    try:
+        inputs = job.inputs
+        if "quantum_program" in inputs:  # newer runtime: one CircuitItem per circuit
+            circuits = [item.circuit for item in inputs["quantum_program"].items]
+        else:
+            circuits = [pub[0] if isinstance(pub, (tuple, list)) else pub.circuit
+                        for pub in inputs["pubs"]]
+        return circuits if len(circuits) == len(fallback) else fallback
+    except Exception:
+        return fallback
+
+
+def collect(path: Path, output: Path | None) -> int:
+    """Wait for the jobs listed in ``path`` and write the report; no new QPU time is used."""
+    ids = json.loads(path.read_text(encoding="utf-8"))
+    runtime = _runtime()
+    service = runtime.QiskitRuntimeService()
+    backend = service.backend(ids["backend"])
+    plan = prepare(backend)
+    sampler_job = service.job(ids["sampler"])
+    print(f"Waiting for Sampler job {sampler_job.job_id()} ({sampler_job.status()})...")
+    hardware_counts = [pub.data.meas.get_counts() for pub in sampler_job.result()]
+    circuits = _circuits_of(sampler_job, plan["kernel_isa"] + [plan["dispatch_isa"]])
+    plan["kernel_isa"], plan["dispatch_isa"] = circuits[:-1], circuits[-1]
+    jobs, vqe_values = [sampler_job], None
+    if "folded" in ids["estimator"]:
+        folded_job = service.job(ids["estimator"]["folded"])
+        print(f"Waiting for Estimator job {folded_job.job_id()} ({folded_job.status()})...")
+        folded = [float(pub.data.evs) for pub in folded_job.result()]
+        jobs.append(folded_job)
+        ibm_value = None
+        if "ibm_zne" in ids["estimator"]:
+            zne_job = service.job(ids["estimator"]["ibm_zne"])
+            print(f"Waiting for Estimator job {zne_job.job_id()} ({zne_job.status()})...")
+            ibm_value = float(zne_job.result()[0].data.evs)
+            jobs.append(zne_job)
+        vqe_values = (folded, ibm_value)
+    simulated_counts = simulate_device_noise(backend, circuits, ids["shots"])
+    write_outputs(backend, plan, hardware_counts, simulated_counts, vqe_values, False, jobs,
+                  ids["shots"], output)
+    return 0
+
+
+def write_outputs(backend, plan, hardware_counts, simulated_counts, vqe_values, fake: bool, jobs,
+                  shots: int, output: Path | None) -> None:
+    report = build_report(backend, plan, hardware_counts, simulated_counts, vqe_values, fake, jobs, shots)
+    output = output or (ROOT / ("var/quantum-hardware-fake.md" if fake else "docs/quantum-hardware.md"))
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(report, encoding="utf-8")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    raw = ROOT / "var" / f"ibm-hardware-{backend.name}-{stamp}.json"
+    raw.parent.mkdir(parents=True, exist_ok=True)
+    raw.write_text(json.dumps({
+        "backend": backend.name, "fake": fake, "shots": shots,
+        "jobs": [job.job_id() for job in jobs], "counts": hardware_counts,
+        "simulated_counts": simulated_counts, "vqe": vqe_values,
+    }, indent=2), encoding="utf-8")
+    print(report)
+    print(f"Report: {output}\nRaw data: {raw}")
 
 
 def run_fake_estimator(backend, plan, precision: float) -> list[float]:
@@ -259,49 +338,58 @@ def main() -> int:
     parser.add_argument("--skip-ibm-zne", action="store_true", help="skip the built-in ZNE job")
     parser.add_argument("--yes", action="store_true", help="submit without asking")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--no-wait", action="store_true",
+                        help="queue the jobs, save their ids and exit; collect later")
+    parser.add_argument("--collect", type=Path, metavar="IDS_FILE",
+                        help="wait for the jobs saved in var/ibm-jobs-*.json and write the report")
+    parser.add_argument("--sampler-job", metavar="JOB_ID",
+                        help="reuse a Sampler job already submitted instead of sending a new one")
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
+    if args.collect:
+        return collect(args.collect, args.output)
 
-    backend = get_backend(args.fake, args.backend)
+    reused = None
+    if args.sampler_job and not args.fake:  # the new jobs must run on the same QPU
+        reused = _runtime().QiskitRuntimeService().job(args.sampler_job)
+        backend = reused.backend()
+    else:
+        backend = get_backend(args.fake, args.backend)
     plan = prepare(backend)
     print_plan(backend, plan, args.shots, args.skip_vqe)
-    if not args.fake and not args.yes:
-        if input("Submit these jobs to the real QPU? [y/N] ").strip().lower() not in ("y", "yes", "s", "si"):
+
+    if args.fake:  # local rehearsal: every job runs immediately on this computer
+        circuits = plan["kernel_isa"] + [plan["dispatch_isa"]]
+        sampler_job, hardware_counts = run_sampler(backend, circuits, args.shots)
+        # IBM's server-side ZNE has no local equivalent, so the rehearsal skips it.
+        vqe_values = None if args.skip_vqe else (run_fake_estimator(backend, plan, args.precision), None)
+        write_outputs(backend, plan, hardware_counts, None, vqe_values, True, [sampler_job],
+                      args.shots, args.output)
+        return 0
+
+    what = "the Estimator jobs" if args.sampler_job else "these jobs"
+    if args.sampler_job and args.skip_vqe:
+        what = None
+    if what and not args.yes:
+        if input(f"Submit {what} to the real QPU? [y/N] ").strip().lower() not in ("y", "yes", "s", "si"):
             print("Nothing submitted.")
             return 0
-
-    circuits = plan["kernel_isa"] + [plan["dispatch_isa"]]
-    sampler_job, hardware_counts = run_sampler(backend, circuits, args.shots)
-    jobs = [sampler_job]
-    simulated_counts = None if args.fake else simulate_device_noise(backend, circuits, args.shots)
-    vqe_values = None
-    if not args.skip_vqe:
-        if args.fake:  # IBM's server-side ZNE has no local equivalent, so it is skipped too
-            vqe_values = (run_fake_estimator(backend, plan, args.precision), None)
-        else:
-            estimator_jobs, folded, ibm_value = run_estimators(
-                backend, plan, args.precision, ibm_zne=not args.skip_ibm_zne
-            )
-            jobs += estimator_jobs
-            vqe_values = (folded, ibm_value)
-
-    report = build_report(backend, plan, hardware_counts, simulated_counts, vqe_values, args.fake,
-                          jobs, args.shots)
-    output = args.output or (ROOT / ("var/quantum-hardware-fake.md" if args.fake else "docs/quantum-hardware.md"))
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(report, encoding="utf-8")
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    raw = ROOT / "var" / f"ibm-hardware-{backend.name}-{stamp}.json"
-    raw.parent.mkdir(parents=True, exist_ok=True)
-    raw.write_text(json.dumps({
-        "backend": backend.name, "fake": args.fake, "shots": args.shots,
-        "jobs": [job.job_id() for job in jobs], "counts": hardware_counts,
-        "simulated_counts": simulated_counts, "vqe": vqe_values,
-    }, indent=2), encoding="utf-8")
-    print(report)
-    print(f"Report: {output}\nRaw data: {raw}")
-    return 0
+    if reused is not None:
+        sampler_job = reused
+        print(f"Reusing Sampler job {sampler_job.job_id()} ({sampler_job.status()})")
+    else:
+        sampler_job = submit_sampler(backend, plan["kernel_isa"] + [plan["dispatch_isa"]], args.shots)
+    # The Estimator jobs queue right away, in parallel with the Sampler job.
+    estimator_jobs = {} if args.skip_vqe else submit_estimators(
+        backend, plan, args.precision, ibm_zne=not args.skip_ibm_zne
+    )
+    ids = save_job_ids(backend, args.shots, sampler_job, estimator_jobs)
+    print(f"Job ids saved to {ids}. You can close this window and later run:\n"
+          f"  python scripts/run_ibm_hardware.py --collect {ids.relative_to(ROOT)}")
+    if args.no_wait:
+        return 0
+    return collect(ids, args.output)
 
 
 if __name__ == "__main__":
