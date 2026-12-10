@@ -9,6 +9,11 @@ individually.
 
 ## [Unreleased]
 
+### Added
+
+- `docs/que-es-y-para-que-sirve.md`: plain-language overview in Spanish of the project, its results
+  on IBM hardware and its next steps, linked from the README.
+
 ## [1.9.0] - 2026-12-10
 
 ### Added
