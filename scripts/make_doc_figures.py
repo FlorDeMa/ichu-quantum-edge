@@ -134,12 +134,18 @@ def hardware_figure(markdown: str, rehearsal: bool) -> Path:
     exact = [number(row[2]) for row in body]
     device = [number(row[measured]) for row in body]
     floor = [number(row[header.index("Uniform floor")]) for row in body]
+    simulated_column = "Device-noise simulation"
+    series = [(exact, SERIES[0], "exact (noiseless)")]
+    if simulated_column in header:
+        simulated = [number(row[header.index(simulated_column)]) for row in body]
+        series.append((simulated, SERIES[2], "simulation with the device's noise"))
+    series.append((device, SERIES[1], "fake device (rehearsal)" if rehearsal else "IBM QPU"))
     fig, ax = plt.subplots(figsize=(12, 4.6))
-    width = 0.38
+    width = 0.8 / len(series)
     xs = range(len(labels))
-    ax.bar([x - width / 2 - 0.01 for x in xs], exact, width, color=SERIES[0], label="exact (noiseless)")
-    ax.bar([x + width / 2 + 0.01 for x in xs], device, width, color=SERIES[1],
-           label="fake device (rehearsal)" if rehearsal else "IBM QPU")
+    for index, (values, color, label) in enumerate(series):
+        offset = (index - (len(series) - 1) / 2) * (width + 0.01)
+        ax.bar([x + offset for x in xs], values, width, color=color, label=label)
     ax.scatter(list(xs), floor, marker="_", s=400, color=TEXT, zorder=3, label="uniform floor 1/2ⁿ")
     ax.set_xticks(list(xs), labels, rotation=0, fontsize=9)
     ax.set_ylabel("kernel value K(x, y)")
