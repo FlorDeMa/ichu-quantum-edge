@@ -83,6 +83,32 @@ class VqeExperimentTestCase(unittest.TestCase):
         self.assertAlmostEqual(linear_zero_noise((1, 3, 5), (-2.8, -2.6, -2.4)), -2.9)
 
 
+class HardwareJobBookkeepingTestCase(unittest.TestCase):
+    def test_job_ids_are_saved_for_a_later_collect(self):
+        import json
+
+        from scripts import run_ibm_hardware
+
+        backend = SimpleNamespace(name="ibm_test")
+        sampler = SimpleNamespace(job_id=lambda: "sampler-xyz")
+        estimators = {"folded": SimpleNamespace(job_id=lambda: "est-1")}
+        path = run_ibm_hardware.save_job_ids(backend, 4000, sampler, estimators)
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(saved, {"backend": "ibm_test", "shots": 4000, "sampler": "sampler-xyz",
+                                     "estimator": {"folded": "est-1"}})
+        finally:
+            path.unlink()
+
+    def test_circuits_come_from_the_job_inputs_when_available(self):
+        from scripts.run_ibm_hardware import _circuits_of
+
+        job = SimpleNamespace(inputs={"pubs": [("a", None, 10), ("b", None, 10)]})
+        self.assertEqual(_circuits_of(job, ["x", "y"]), ["a", "b"])
+        self.assertEqual(_circuits_of(SimpleNamespace(), ["x", "y"]), ["x", "y"])
+        self.assertEqual(_circuits_of(job, ["x"]), ["x"])
+
+
 class HardwareScriptTestCase(unittest.TestCase):
     def test_prepare_and_report_on_a_generic_backend(self):
         backend = GenericBackendV2(num_qubits=10, seed=3)
