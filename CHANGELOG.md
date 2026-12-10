@@ -9,6 +9,8 @@ individually.
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-10
+
 ### Added
 
 - `docs/que-es-y-para-que-sirve.md`: plain-language overview in Spanish of the project, its results
