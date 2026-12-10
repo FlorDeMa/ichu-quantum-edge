@@ -9,6 +9,8 @@ individually.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-10
+
 ### Added
 
 - First run on real quantum hardware: `docs/quantum-hardware.md` and `docs/img/hardware-kernel.png`
