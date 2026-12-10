@@ -9,6 +9,18 @@ individually.
 
 ## [Unreleased]
 
+### Added
+
+- First run on real quantum hardware: `docs/quantum-hardware.md` and `docs/img/hardware-kernel.png`
+  with the kernel, QAOA and VQE results from `ibm_kingston`, interpreted in the README.
+- `scripts/run_ibm_hardware.py` queues all jobs at once and saves their ids; `--collect`,
+  `--no-wait` and `--sampler-job` let a long queue be waited out without spending QPU time again.
+- The hardware figure adds the simulation with the device's noise next to the measured values.
+
+### Removed
+
+- `docs/img/hardware-kernel-rehearsal.png`, replaced by the figure from the real run.
+
 ## [1.8.0] - 2026-12-09
 
 ### Added

@@ -1145,13 +1145,53 @@ noiseless, simulated-noise and hardware values side by side.
 
 `save_ibm_account.py` reads the API key from a hidden prompt and stores it in `~/.qiskit`, outside
 the repository. `--fake` rehearses everything locally on a fake 156-qubit device (`fake_fez`) for
-free. A real run prints the circuits and asks before it submits anything. The report goes to
-`docs/quantum-hardware.md`, and the raw counts and job ids to `var/`.
+free. A real run prints the circuits and asks before it submits anything. All jobs are queued at
+once and their ids saved to `var/ibm-jobs-*.json`, so a long queue can be left running: `--no-wait`
+exits after queueing, and `--collect var\ibm-jobs-<id>.json` writes the report later without
+spending QPU time again. The report goes to `docs/quantum-hardware.md`, and the raw counts to
+`var/`.
 
-The rehearsal already shows what to expect: with 8 qubits, routing on the device turns the kernel
-circuit into 177 two-qubit gates, and the kernel of close readings drops from 0.37 to 0.18.
+#### Results on `ibm_kingston`
 
-![Kernel values, exact and on a fake IBM device](docs/img/hardware-kernel-rehearsal.png)
+The experiments ran on `ibm_kingston`, a 156-qubit IBM Heron processor, on 2026-12-10, using
+16 seconds of QPU time for the kernel and QAOA job. The full tables, with job ids, are in
+[`docs/quantum-hardware.md`](docs/quantum-hardware.md).
+
+![Kernel values: exact, simulated with the device's noise and measured on ibm_kingston](docs/img/hardware-kernel.png)
+
+| Experiment | Noiseless | Device-noise simulation | `ibm_kingston` |
+|---|---|---|---|
+| Kernel, 2 qubits, close readings | 0.978 | 0.964 | 0.935 |
+| Kernel, 4 qubits, close readings | 0.869 | 0.797 | 0.782 |
+| Kernel, 8 qubits, close readings | 0.372 | 0.234 | 0.203 |
+| QAOA, P(optimal dispatch) (random guess 0.062) | 0.135 | 0.125 | 0.122 |
+| QAOA, P(2 collars chosen) (random guess 0.375) | 0.724 | 0.700 | 0.700 |
+
+| VQE energy, fever scenario (exact −2.9176) | Energy | Error |
+|---|---|---|
+| Raw measurement | −2.8497 | 0.068 |
+| This project's ZNE (folds 1x, 3x, 5x) | −2.8687 | 0.049 |
+| IBM built-in ZNE (same factors, linear) | −2.8420 | 0.076 |
+
+What the hardware run shows:
+
+- **The simulator with the device's calibrated noise predicts the hardware well.** Every measured
+  value sits within about 0.03 of the noisy simulation, and the hardware is always slightly worse,
+  as expected from drift between calibration and run. Rehearsing with a device noise model is a
+  reliable way to plan a QPU experiment before spending its time.
+- **Circuit depth decides whether the kernel survives.** At 2 and 4 qubits the kernel keeps its
+  shape. At 8 qubits routing on the heavy-hex lattice turns the circuit into 177 two-qubit gates,
+  and the kernel of close readings falls from 0.37 to 0.20, about halfway to the uniform floor.
+  Together with the concentration seen in the scaling study, this is why the QSVC is not ready for
+  hardware at more than a handful of features.
+- **QAOA keeps most of its advantage.** Its 18 two-qubit gates cost little: the device samples the
+  optimal dispatch 12.2% of the time, close to the noiseless 13.5% and about twice a random guess.
+  With p=1 that advantage is small in absolute terms, so the optimum still has to be confirmed
+  classically.
+- **Zero-noise extrapolation helped here, but only modestly.** Gate folding with linear
+  extrapolation cut the VQE error from 0.068 to 0.049. IBM's built-in ZNE did not improve on the
+  raw value in this run; with a precision of 0.01 per point and the extrapolation amplifying that
+  noise, a single run cannot separate the two methods, so this is an observation, not a ranking.
 
 ## License
 
