@@ -8,7 +8,7 @@ ICHU Quantum Edge es un sistema de monitoreo de ganado con collares IoT al que l
 
 - **Qué es:** un servicio edge en Python que recibe lecturas de collares ESP32 (temperatura, ritmo cardíaco, ubicación), genera alertas y decide a qué animales visitar primero.
 - **Qué tiene de cuántico:** un clasificador de anomalías con kernel cuántico (QSVC), una optimización del despacho de visitas (QAOA y annealing) y un estimador de energía (VQE) con mitigación de errores (ZNE).
-- **Qué demostramos:** a escala de rancho (1000 collares) ganan los métodos clásicos; en el chip real, la simulación con ruido predijo el resultado con un margen de unos 0.03, y nuestra mitigación redujo el error del VQE un 28 %.
+- **Qué demostramos:** a escala de rancho (1000 collares) ganan los métodos clásicos; en el chip real, el kernel decae exponencialmente con el número de compuertas, a un ritmo que cambió entre dos fechas, y nuestra mitigación redujo el error del VQE en las cuatro ejecuciones.
 - **Para qué sirve:** es una base rigurosa para saber cuándo vale la pena usar cuántica, y un portafolio que muestra el ciclo completo: modelar, simular, medir en hardware e interpretar con honestidad.
 
 Repositorio: [github.com/FlorDeMa/ichu-quantum-edge](https://github.com/FlorDeMa/ichu-quantum-edge), versión v1.9.0.
@@ -80,6 +80,8 @@ La conclusión: a escala de rancho gana lo clásico, y ahora sabemos exactamente
 ## Resultados en un chip cuántico real
 
 El 10 de diciembre de 2026 corrimos los tres experimentos en `ibm_kingston`, un procesador IBM Heron de 156 qubits, y la simulación con el ruido calibrado del chip predijo cada resultado con un margen de unos 0.03. El trabajo del kernel y del QAOA usó 16 segundos de QPU del plan gratuito.
+
+El 28 de diciembre repetimos las mediciones y la simulación ya no coincidió: la diferencia llegó a 0.164 en el kernel. El detalle y los datos crudos están en [`quantum-hardware-repeat.md`](quantum-hardware-repeat.md).
 
 ![Valor del kernel: exacto, simulado con el ruido del chip y medido en ibm_kingston](img/hardware-kernel.png)
 

@@ -1,0 +1,61 @@
+{
+ "job_id": "dcd15q8290vc7396bj3g",
+ "backend": "ibm_kingston",
+ "created": "2026-12-09T21:48:09.791474-05:00",
+ "status": "DONE",
+ "circuits": [
+  {
+   "physical_qubits": [
+    1,
+    2
+   ],
+   "two_qubit_gates": 2,
+   "depth": 15
+  },
+  {
+   "physical_qubits": [
+    1,
+    2
+   ],
+   "two_qubit_gates": 6,
+   "depth": 40
+  },
+  {
+   "physical_qubits": [
+    1,
+    2
+   ],
+   "two_qubit_gates": 10,
+   "depth": 65
+  }
+ ],
+ "results": [
+  {
+   "energy": -2.849711249523811,
+   "std": 0.007927189802321042
+  },
+  {
+   "energy": -2.8129065638095256,
+   "std": 0.008403398706915404
+  },
+  {
+   "energy": -2.7747488457142873,
+   "std": 0.00893092386061545
+  }
+ ],
+ "calibration": {
+  "last_update": "2026-12-09 21:31:51-05:00",
+  "qubits": {
+   "1": {
+    "t1_us": 197.77702593668744,
+    "t2_us": 269.2116577798652,
+    "readout_error": 0.00439453125
+   },
+   "2": {
+    "t1_us": 232.06815817586164,
+    "t2_us": 124.34004493914416,
+    "readout_error": 0.01220703125
+   }
+  }
+ }
+}

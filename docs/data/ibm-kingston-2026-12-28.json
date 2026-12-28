@@ -1,0 +1,349 @@
+{
+  "backend": "ibm_kingston",
+  "created": "2026-12-27 23:33:37.643631-05:00",
+  "jobs": [
+    "dcoud8cf4m3s73cmd240",
+    "dcoud8kf4m3s73cmd250"
+  ],
+  "quantum_seconds": [
+    null,
+    null
+  ],
+  "kernel": [
+    {
+      "qubits": 2,
+      "kind": "near",
+      "exact": 0.9780215634876934,
+      "gates": 2,
+      "simulated": 0.963,
+      "hardware": [
+        0.9265,
+        0.932,
+        0.93125
+      ]
+    },
+    {
+      "qubits": 2,
+      "kind": "near",
+      "exact": 0.8984128195966133,
+      "gates": 2,
+      "simulated": 0.89925,
+      "hardware": [
+        0.8495,
+        0.852,
+        0.8615
+      ]
+    },
+    {
+      "qubits": 2,
+      "kind": "random",
+      "exact": 0.14818963988168082,
+      "gates": 2,
+      "simulated": 0.1485,
+      "hardware": [
+        0.12775,
+        0.12425,
+        0.12625
+      ]
+    },
+    {
+      "qubits": 2,
+      "kind": "random",
+      "exact": 0.09582390317292372,
+      "gates": 2,
+      "simulated": 0.10475,
+      "hardware": [
+        0.08925,
+        0.08875,
+        0.083
+      ]
+    },
+    {
+      "qubits": 4,
+      "kind": "near",
+      "exact": 0.8694470565607754,
+      "gates": 34,
+      "simulated": 0.7975,
+      "hardware": [
+        0.7215,
+        0.73075,
+        0.72725
+      ]
+    },
+    {
+      "qubits": 4,
+      "kind": "near",
+      "exact": 0.7093292232579351,
+      "gates": 34,
+      "simulated": 0.654,
+      "hardware": [
+        0.5835,
+        0.5795,
+        0.594
+      ]
+    },
+    {
+      "qubits": 4,
+      "kind": "random",
+      "exact": 0.0809483267005738,
+      "gates": 34,
+      "simulated": 0.0785,
+      "hardware": [
+        0.08075,
+        0.08125,
+        0.08475
+      ]
+    },
+    {
+      "qubits": 4,
+      "kind": "random",
+      "exact": 0.18293424777146414,
+      "gates": 34,
+      "simulated": 0.17525,
+      "hardware": [
+        0.16825,
+        0.16125,
+        0.15425
+      ]
+    },
+    {
+      "qubits": 8,
+      "kind": "near",
+      "exact": 0.3723633774600976,
+      "gates": 177,
+      "simulated": 0.2305,
+      "hardware": [
+        0.134,
+        0.1405,
+        0.14075
+      ]
+    },
+    {
+      "qubits": 8,
+      "kind": "near",
+      "exact": 0.3514270619748376,
+      "gates": 177,
+      "simulated": 0.2175,
+      "hardware": [
+        0.13225,
+        0.12775,
+        0.137
+      ]
+    },
+    {
+      "qubits": 8,
+      "kind": "random",
+      "exact": 0.01576118026535806,
+      "gates": 177,
+      "simulated": 0.01275,
+      "hardware": [
+        0.0085,
+        0.01025,
+        0.01125
+      ]
+    },
+    {
+      "qubits": 8,
+      "kind": "random",
+      "exact": 0.009471266126563361,
+      "gates": 177,
+      "simulated": 0.00975,
+      "hardware": [
+        0.0055,
+        0.00525,
+        0.0045
+      ]
+    }
+  ],
+  "decay": [
+    {
+      "qubits": 2,
+      "exact": 0.9790730965006927,
+      "gates": 2,
+      "simulated": 0.9715,
+      "hardware": 0.92625
+    },
+    {
+      "qubits": 2,
+      "exact": 0.996722927745577,
+      "gates": 2,
+      "simulated": 0.983,
+      "hardware": 0.9455
+    },
+    {
+      "qubits": 2,
+      "exact": 0.9421934056577232,
+      "gates": 2,
+      "simulated": 0.93025,
+      "hardware": 0.896
+    },
+    {
+      "qubits": 3,
+      "exact": 0.9153637280387819,
+      "gates": 16,
+      "simulated": 0.869,
+      "hardware": 0.77525
+    },
+    {
+      "qubits": 3,
+      "exact": 0.9277108657030272,
+      "gates": 16,
+      "simulated": 0.88375,
+      "hardware": 0.8605
+    },
+    {
+      "qubits": 3,
+      "exact": 0.6254888458110005,
+      "gates": 16,
+      "simulated": 0.60225,
+      "hardware": 0.5675
+    },
+    {
+      "qubits": 4,
+      "exact": 0.7398309397161912,
+      "gates": 34,
+      "simulated": 0.68025,
+      "hardware": 0.62325
+    },
+    {
+      "qubits": 4,
+      "exact": 0.4298929493073893,
+      "gates": 34,
+      "simulated": 0.399,
+      "hardware": 0.3515
+    },
+    {
+      "qubits": 4,
+      "exact": 0.46148586622624294,
+      "gates": 27,
+      "simulated": 0.43725,
+      "hardware": 0.39925
+    },
+    {
+      "qubits": 5,
+      "exact": 0.8809044128180781,
+      "gates": 57,
+      "simulated": 0.737,
+      "hardware": 0.57275
+    },
+    {
+      "qubits": 5,
+      "exact": 0.8067826048044098,
+      "gates": 57,
+      "simulated": 0.668,
+      "hardware": 0.56425
+    },
+    {
+      "qubits": 5,
+      "exact": 0.608781770581058,
+      "gates": 57,
+      "simulated": 0.52175,
+      "hardware": 0.4345
+    },
+    {
+      "qubits": 6,
+      "exact": 0.1807980747464666,
+      "gates": 92,
+      "simulated": 0.13125,
+      "hardware": 0.11625
+    },
+    {
+      "qubits": 6,
+      "exact": 0.6791984084813805,
+      "gates": 92,
+      "simulated": 0.51925,
+      "hardware": 0.36175
+    },
+    {
+      "qubits": 6,
+      "exact": 0.15921663226747168,
+      "gates": 73,
+      "simulated": 0.1265,
+      "hardware": 0.10725
+    },
+    {
+      "qubits": 7,
+      "exact": 0.1832473220491618,
+      "gates": 128,
+      "simulated": 0.124,
+      "hardware": 0.0925
+    },
+    {
+      "qubits": 7,
+      "exact": 0.6535429901337501,
+      "gates": 128,
+      "simulated": 0.4765,
+      "hardware": 0.323
+    },
+    {
+      "qubits": 7,
+      "exact": 0.26940257561701864,
+      "gates": 128,
+      "simulated": 0.18975,
+      "hardware": 0.16425
+    },
+    {
+      "qubits": 8,
+      "exact": 0.6536363650939643,
+      "gates": 177,
+      "simulated": 0.41775,
+      "hardware": 0.274
+    },
+    {
+      "qubits": 8,
+      "exact": 0.446358934400954,
+      "gates": 177,
+      "simulated": 0.28625,
+      "hardware": 0.1835
+    },
+    {
+      "qubits": 8,
+      "exact": 0.34778827145636476,
+      "gates": 177,
+      "simulated": 0.21475,
+      "hardware": 0.12875
+    }
+  ],
+  "qaoa_gates": 18,
+  "qaoa": [
+    [
+      0.12825,
+      0.67225
+    ],
+    [
+      0.11975,
+      0.67325
+    ],
+    [
+      0.1325,
+      0.67975
+    ]
+  ],
+  "qaoa_simulated": [
+    0.13175,
+    0.70425
+  ],
+  "vqe_exact": -2.917561475021259,
+  "vqe_folds": [
+    [
+      -2.8543721561904776,
+      -2.8069039352380964,
+      -2.7715801676190486
+    ],
+    [
+      -2.847484571428573,
+      -2.8138532876190485,
+      -2.771687177142858
+    ],
+    [
+      -2.8644290285714304,
+      -2.823130960000001,
+      -2.7481822895238106
+    ]
+  ],
+  "vqe_zne": [
+    -2.8730460777777815,
+    -2.867856391111114,
+    -2.8990991469841307
+  ]
+}

@@ -9,6 +9,20 @@ individually.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-28
+
+### Added
+
+- Second run on `ibm_kingston` with repetitions and new kernel sizes: `docs/quantum-hardware-repeat.md`,
+  `scripts/repeat_ibm_hardware.py` and `docs/data/ibm-kingston-2026-12-28.json`.
+- Raw counts, energies and calibration of the five IBM jobs in `docs/data/evidence/`, saved with
+  `scripts/save_ibm_evidence.py`.
+
+### Changed
+
+- The README and the Spanish overview no longer present the device-noise simulation as a reliable
+  predictor: it matched the first run but not the second one.
+
 ## [1.9.1] - 2026-12-10
 
 ### Added
