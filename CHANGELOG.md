@@ -9,6 +9,8 @@ individually.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-28
+
 ### Added
 
 - Second run on `ibm_kingston` with repetitions and new kernel sizes: `docs/quantum-hardware-repeat.md`,
