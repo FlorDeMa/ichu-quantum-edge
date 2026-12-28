@@ -1,0 +1,133 @@
+{
+ "job_id": "dcoud8kf4m3s73cmd250",
+ "backend": "ibm_kingston",
+ "created": "2026-12-27T23:33:38.833912-05:00",
+ "status": "DONE",
+ "circuits": [
+  {
+   "physical_qubits": [
+    143,
+    144
+   ],
+   "two_qubit_gates": 2,
+   "depth": 15
+  },
+  {
+   "physical_qubits": [
+    143,
+    144
+   ],
+   "two_qubit_gates": 6,
+   "depth": 40
+  },
+  {
+   "physical_qubits": [
+    143,
+    144
+   ],
+   "two_qubit_gates": 10,
+   "depth": 65
+  },
+  {
+   "physical_qubits": [
+    143,
+    144
+   ],
+   "two_qubit_gates": 2,
+   "depth": 15
+  },
+  {
+   "physical_qubits": [
+    143,
+    144
+   ],
+   "two_qubit_gates": 6,
+   "depth": 40
+  },
+  {
+   "physical_qubits": [
+    143,
+    144
+   ],
+   "two_qubit_gates": 10,
+   "depth": 65
+  },
+  {
+   "physical_qubits": [
+    143,
+    144
+   ],
+   "two_qubit_gates": 2,
+   "depth": 15
+  },
+  {
+   "physical_qubits": [
+    143,
+    144
+   ],
+   "two_qubit_gates": 6,
+   "depth": 40
+  },
+  {
+   "physical_qubits": [
+    143,
+    144
+   ],
+   "two_qubit_gates": 10,
+   "depth": 65
+  }
+ ],
+ "results": [
+  {
+   "energy": -2.8543721561904776,
+   "std": 0.008046854053482686
+  },
+  {
+   "energy": -2.8069039352380964,
+   "std": 0.00865156194685388
+  },
+  {
+   "energy": -2.7715801676190486,
+   "std": 0.00898734158185184
+  },
+  {
+   "energy": -2.847484571428573,
+   "std": 0.008177403834803362
+  },
+  {
+   "energy": -2.8138532876190485,
+   "std": 0.008496792648432004
+  },
+  {
+   "energy": -2.771687177142858,
+   "std": 0.009043247380956652
+  },
+  {
+   "energy": -2.8644290285714304,
+   "std": 0.007936548222693764
+  },
+  {
+   "energy": -2.823130960000001,
+   "std": 0.008408064684384361
+  },
+  {
+   "energy": -2.7481822895238106,
+   "std": 0.009228885365794044
+  }
+ ],
+ "calibration": {
+  "last_update": "2026-12-27 22:29:53-05:00",
+  "qubits": {
+   "143": {
+    "t1_us": 377.9489106169392,
+    "t2_us": 37.976700991473194,
+    "readout_error": 0.011962890625
+   },
+   "144": {
+    "t1_us": 233.2690567412219,
+    "t2_us": 172.76311984256031,
+    "readout_error": 0.0062255859375
+   }
+  }
+ }
+}
